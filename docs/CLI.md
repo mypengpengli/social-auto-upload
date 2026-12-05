@@ -124,12 +124,27 @@ sau wechat upload-article --account creator --title "文章标题" --content-fil
 ## 抖音 CLI 子命令
 
 ```bash
+# 浏览器发布通道（视频、图文、定时发布；官方 douyin-open-cli 当前不包含上传/发布能力）
 sau douyin login --account <account_name>
 sau douyin login --account <account_name> --headless
 sau douyin check --account <account_name>
 sau douyin upload-video --account <account_name> --file videos/demo.mp4 --title "示例标题" --desc "示例简介" --tags 运动,训练
 sau douyin upload-note --account <account_name> --images videos/1.png videos/2.png --title "图文标题" --note "图文示例" --tags 图文,测试
+
+# 官方 douyin-open-cli 只读与核验通道（v1.0.12 起仅开放查询：作品列表、口播文本、收藏）
+sau douyin open-setup
+sau douyin open-login --account <account_name>          # Agent 场景使用 --begin / --complete
+sau douyin open-status --account <account_name>
+sau douyin list-videos --account <account_name> --count 20
+sau douyin verify --account <account_name> --title "示例标题"
+sau douyin video-text --account <account_name> --video-id <item_id>
+sau douyin list-favorites --account <account_name> --count 20
 ```
+
+说明：
+
+- 浏览器发布 Cookie 存放在 `cookies/douyin_<account_name>.json`；官方 `douyin-open-cli` OAuth 凭据默认按账号隔离存放在 `cookies/douyin_open_cli_<account_name>/`（传 `--use-default-auth` 可改用全局默认凭据目录），两套会话相互独立。
+- `sau douyin open-setup` 会从抖音开放平台下载并执行 SHA-256 校验，将二进制安装到项目目录 `.tools/douyin-open-cli/`；也可通过 `SAU_DOUYIN_OPEN_CLI_BIN` 指定系统已有二进制。
 
 抖音短信验证码补充说明：
 

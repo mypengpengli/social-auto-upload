@@ -4,7 +4,7 @@ description: 为 social-auto-upload 提供总入口，按平台和内容类型�
 license: MIT-0
 slug: social-auto-upload
 displayName: social-auto-upload 多平台发布入口
-version: 1.0.0
+version: 1.1.0
 summary: 按用户指定的平台和内容类型选择发布流程。
 ---
 
@@ -16,7 +16,7 @@ summary: 按用户指定的平台和内容类型选择发布流程。
 
 | 平台 | 专用 Skill | CLI 平台名 |
 | --- | --- | --- |
-| 抖音 | `douyin-upload` | `douyin` |
+| 抖音 | `douyin-upload` | `douyin`（发布走浏览器；查询/核验/文本走官方 `douyin-open-cli`） |
 | Bilibili | `bilibili-upload` | `bilibili` |
 | 小红书 | `xiaohongshu-upload` | `xiaohongshu` |
 | 快手 | `kuaishou-upload` | `kuaishou` |
@@ -30,6 +30,7 @@ summary: 按用户指定的平台和内容类型选择发布流程。
 | 雪球 | `xueqiu-upload` | `xueqiu` |
 | YouTube | `youtube-upload` | `youtube` |
 | 知乎 | `zhihu-upload` | `zhihu` |
+| 微信公众号 | `wechat-upload` | `wechat` |
 | Facebook 个人主页 | `facebook-upload` | `facebook` |
 | Facebook Page | `meta-upload` | `facebook-page` |
 | Instagram | `instagram-upload` | `instagram` |

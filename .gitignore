@@ -162,6 +162,7 @@ cython_debug/
 .DS_Store
 .superpowers/
 /.local/
+/.tools/
 
 # ignore cookie file
 tencent_uploader/*.json

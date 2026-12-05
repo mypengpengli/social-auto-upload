@@ -1,5 +1,6 @@
 """douyin 的命令参数与执行逻辑。"""
 from __future__ import annotations
+import json
 import sys
 from dataclasses import dataclass
 from datetime import datetime
@@ -11,6 +12,16 @@ from uploader.douyin_uploader.main import (
     DouYinVideo,
     cookie_auth as douyin_cookie_auth,
     douyin_setup,
+)
+from uploader.douyin_uploader.open_cli import (
+    install_douyin_open_cli,
+    open_cli_auth_login,
+    open_cli_auth_logout,
+    open_cli_auth_status,
+    open_cli_list_favorites,
+    open_cli_list_videos,
+    open_cli_video_text,
+    verify_published_video,
 )
 from sau_commands.arguments import (
     SCHEDULE_FORMAT,
@@ -64,6 +75,76 @@ def register(platform_parsers):
     upload_note_parser.add_argument("--bgm", default="", help="BGM music name to search and select")
     upload_note_parser.add_argument("--schedule", type=schedule_value, help=f"Schedule time in {schedule_help}")
     add_runtime_flags(upload_note_parser)
+
+    # 抖音官方 douyin-open-cli 只读与授权能力（当前官方版本仅开放查询，不替代浏览器发布）
+    open_setup_parser = douyin_actions.add_parser(
+        "open-setup",
+        help="Install or update official douyin-open-cli into local .tools/douyin-open-cli/",
+    )
+    open_setup_parser.add_argument("--force", action="store_true", help="Reinstall even if current version matches")
+    open_setup_parser.add_argument("--version", default=None, help="Install a specific semver release")
+
+    open_login_parser = douyin_actions.add_parser(
+        "open-login",
+        help="Authorize official douyin-open-cli (QR code OAuth; read-only queries & verification)",
+    )
+    open_login_parser.add_argument("--account", default=None, help="Optional local account alias for isolated open-cli credentials")
+    open_login_parser.add_argument("--use-default-auth", action="store_true", help="Use douyin-open-cli global default credential store")
+    login_mode = open_login_parser.add_mutually_exclusive_group()
+    login_mode.add_argument("--begin", action="store_true", help="Start non-blocking login and return QR image path")
+    login_mode.add_argument("--complete", action="store_true", help="Check pending non-blocking login once")
+    open_login_parser.add_argument("--force", action="store_true", help="Force requesting a new QR authorization")
+
+    for action_name, help_text in (
+        ("open-status", "Check official douyin-open-cli authorization status"),
+        ("open-logout", "Log out official douyin-open-cli local credentials"),
+    ):
+        open_auth_parser = douyin_actions.add_parser(action_name, help=help_text)
+        open_auth_parser.add_argument("--account", default=None, help="Optional local account alias for isolated open-cli credentials")
+        open_auth_parser.add_argument("--use-default-auth", action="store_true", help="Use douyin-open-cli global default credential store")
+
+    list_videos_parser = douyin_actions.add_parser(
+        "list-videos",
+        help="List published Douyin videos via official douyin-open-cli (read-only)",
+    )
+    list_videos_parser.add_argument("--account", default=None, help="Optional local account alias for isolated open-cli credentials")
+    list_videos_parser.add_argument("--use-default-auth", action="store_true", help="Use douyin-open-cli global default credential store")
+    list_videos_parser.add_argument("--count", type=int, default=20, help="Maximum items to fetch (1-30)")
+    list_videos_parser.add_argument("--min-time", type=int, default=0, help="Inclusive lower timestamp (ms)")
+    list_videos_parser.add_argument("--max-time", type=int, default=0, help="Exclusive upper timestamp (ms)")
+    list_videos_parser.add_argument("--extra", default="", help="Optional business extension string")
+    list_videos_parser.add_argument("--dry-run", action="store_true", help="Preview request locally without sending")
+
+    video_text_parser = douyin_actions.add_parser(
+        "video-text",
+        help="Fetch video transcript text via official douyin-open-cli (read-only)",
+    )
+    video_text_parser.add_argument("--account", default=None, help="Optional local account alias for isolated open-cli credentials")
+    video_text_parser.add_argument("--use-default-auth", action="store_true", help="Use douyin-open-cli global default credential store")
+    video_text_parser.add_argument("--video-id", required=True, help="Positive numeric Douyin item_id / video_id")
+    video_text_parser.add_argument("--dry-run", action="store_true", help="Preview request locally without sending")
+
+    list_favorites_parser = douyin_actions.add_parser(
+        "list-favorites",
+        help="List collected favorite videos via official douyin-open-cli (read-only)",
+    )
+    list_favorites_parser.add_argument("--account", default=None, help="Optional local account alias for isolated open-cli credentials")
+    list_favorites_parser.add_argument("--use-default-auth", action="store_true", help="Use douyin-open-cli global default credential store")
+    list_favorites_parser.add_argument("--count", type=int, default=20, help="Maximum items to fetch (1-30)")
+    list_favorites_parser.add_argument("--min-time", type=int, default=0, help="Inclusive lower timestamp (us)")
+    list_favorites_parser.add_argument("--max-time", type=int, default=0, help="Exclusive upper timestamp (us)")
+    list_favorites_parser.add_argument("--extra", default="", help="Optional business extension string")
+    list_favorites_parser.add_argument("--dry-run", action="store_true", help="Preview request locally without sending")
+
+    verify_parser = douyin_actions.add_parser(
+        "verify",
+        help="Verify whether a published video appears in recent works via official douyin-open-cli",
+    )
+    verify_parser.add_argument("--account", default=None, help="Optional local account alias for isolated open-cli credentials")
+    verify_parser.add_argument("--use-default-auth", action="store_true", help="Use douyin-open-cli global default credential store")
+    verify_parser.add_argument("--title", default=None, help="Expected title substring to match")
+    verify_parser.add_argument("--video-id", default=None, help="Expected numeric video/item ID to match")
+    verify_parser.add_argument("--count", type=int, default=20, help="How many recent videos to inspect (1-30)")
 
 
 @dataclass(slots=True)
@@ -183,9 +264,8 @@ async def run(args):
         print("valid" if is_valid else "invalid")
         return 0 if is_valid else 1
 
-    publish_strategy = DOUYIN_PUBLISH_STRATEGY_SCHEDULED if args.schedule else DOUYIN_PUBLISH_STRATEGY_IMMEDIATE
-
     if args.action == "upload-video":
+        publish_strategy = DOUYIN_PUBLISH_STRATEGY_SCHEDULED if args.schedule else DOUYIN_PUBLISH_STRATEGY_IMMEDIATE
         request = DouyinVideoUploadRequest(
             account_name=args.account,
             video_file=args.file,
@@ -209,6 +289,7 @@ async def run(args):
         return 0
 
     if args.action == "upload-note":
+        publish_strategy = DOUYIN_PUBLISH_STRATEGY_SCHEDULED if args.schedule else DOUYIN_PUBLISH_STRATEGY_IMMEDIATE
         # 如果指定了 --notef，读取文件内容作为 note
         note_content = args.note
         if args.notef:
@@ -233,5 +314,79 @@ async def run(args):
         await upload_note(request)
         print(f"Douyin note upload submitted: {len(request.image_files)} images")
         return 0
+
+    if args.action == "open-setup":
+        result = install_douyin_open_cli(force=args.force, version=args.version)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.action == "open-login":
+        result = open_cli_auth_login(
+            args.account,
+            begin=args.begin,
+            complete=args.complete,
+            force=args.force,
+            use_default_auth=args.use_default_auth,
+        )
+        if args.begin or args.complete:
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0 if result.get("ok", False) else 1
+
+    if args.action == "open-status":
+        result = open_cli_auth_status(args.account, use_default_auth=args.use_default_auth)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0 if result.get("ok", False) else 1
+
+    if args.action == "open-logout":
+        result = open_cli_auth_logout(args.account, use_default_auth=args.use_default_auth)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0 if result.get("ok", False) else 1
+
+    if args.action == "list-videos":
+        result = open_cli_list_videos(
+            args.account,
+            count=args.count,
+            min_time=args.min_time,
+            max_time=args.max_time,
+            extra=args.extra,
+            dry_run=args.dry_run,
+            use_default_auth=args.use_default_auth,
+        )
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0 if result.get("ok", False) else 1
+
+    if args.action == "video-text":
+        result = open_cli_video_text(
+            args.video_id,
+            args.account,
+            dry_run=args.dry_run,
+            use_default_auth=args.use_default_auth,
+        )
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0 if result.get("ok", False) else 1
+
+    if args.action == "list-favorites":
+        result = open_cli_list_favorites(
+            args.account,
+            count=args.count,
+            min_time=args.min_time,
+            max_time=args.max_time,
+            extra=args.extra,
+            dry_run=args.dry_run,
+            use_default_auth=args.use_default_auth,
+        )
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0 if result.get("ok", False) else 1
+
+    if args.action == "verify":
+        result = verify_published_video(
+            args.account,
+            title=args.title,
+            video_id=args.video_id,
+            count=args.count,
+            use_default_auth=args.use_default_auth,
+        )
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0 if result.get("verified", False) else 1
 
     raise RuntimeError(f"Unsupported Douyin action: {args.action}")

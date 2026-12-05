@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### 抖音（接入官方 `douyin-open-cli` 只读与核验能力）
+
+- 新增 [`uploader/douyin_uploader/open_cli.py`](uploader/douyin_uploader/open_cli.py)，适配抖音开放平台官方 `douyin-open-cli`（已核对 `v1.0.12`，当前官方版本仅提供只读与授权能力，不包含视频/图文发布）。
+- `sau douyin` 新增 `open-setup`（SHA-256 校验安装到 `.tools/douyin-open-cli/`）、`open-login`（支持 Agent 非阻塞 `--begin`/`--complete`）、`open-status`、`open-logout`、`list-videos`、`video-text`、`list-favorites`、`verify` 子命令，并通过 `DOUYIN_OPEN_CLI_AUTH_DIR` 按 `--account` 隔离多账号凭据。
+- 同步更新 `skills/douyin-upload/`（`SKILL.md` 及全部参考文档）与 `skills/social-auto-upload/SKILL.md`：明确“浏览器发布 vs 官方 CLI 只读”路由边界，补齐视频/图文新增参数契约并补充总入口中的 `wechat` 路由项。
+- 修复 `DouYinVideo.__init__` 位置参数兼容性回归、重复 `_msg` 定义及 `tests/test_douyin_declaration.py` 异步 mock 缺失，新增 `tests/test_douyin_open_cli.py` 单元测试。
+
 ### 微信公众号（新增）
 
 - 新增 `sau wechat` 平台：扫码登录、账号检查与图文发布（标题/摘要/作者/独立封面/正文原位置配图）。
