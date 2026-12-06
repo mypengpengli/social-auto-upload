@@ -11,6 +11,13 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 from pathlib import Path
+import sys
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from cleanup_old import cleanup_old_artifacts
 
 CST = timezone(timedelta(hours=8), "Asia/Shanghai")
 API_BASE = "https://api.jiazhuangai.com/api/articles"
@@ -139,6 +146,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="拉取 jiazhuangai.com 指定日期的中文文章汇总素材")
     parser.add_argument("--date", default=default_yesterday, help=f"目标日期 (YYYY-MM-DD，北京时间，默认昨日 {default_yesterday})")
     parser.add_argument("--out-dir", default="./ai-daily-output/data", help="输出目录（默认 ./ai-daily-output/data）")
+    parser.add_argument("--keep-days", type=int, default=3, help="自动清理超过 N 天的历史产物（默认保留 3 天；传 0 关闭自动清理）")
+    parser.add_argument("--work-dir", default="", help="清理扫描根目录（默认当 out-dir 名为 data 时取其父目录，否则取 out-dir）")
     args = parser.parse_args()
 
     out_dir = Path(args.out_dir).expanduser().resolve()
@@ -180,12 +189,26 @@ def main() -> int:
 
     md_path = out_dir / f"{args.date}_source.md"
     md_path.write_text("\n".join(lines), encoding="utf-8")
+
+    work_dir = Path(args.work_dir).expanduser().resolve() if args.work_dir else (out_dir.parent if out_dir.name == "data" else out_dir)
+    cleanup_report = cleanup_old_artifacts(
+        work_dir,
+        keep_days=args.keep_days,
+        exclude_dates=[args.date],
+    )
     print(json.dumps({
         "date": args.date,
         "count": len(articles),
         "categories": {k: len(v) for k, v in grouped.items()},
         "json_path": str(json_path),
         "source_md_path": str(md_path),
+        "cleanup": {
+            "work_dir": cleanup_report["work_dir"],
+            "keep_days": cleanup_report["keep_days"],
+            "cutoff_date": cleanup_report["cutoff_date"],
+            "removed_count": cleanup_report["removed_count"],
+            "freed_bytes": cleanup_report["freed_bytes"],
+        },
     }, ensure_ascii=False, indent=2))
     return 0
 

@@ -18,7 +18,8 @@ summary: 一份素材源 + 多平台差异化写作模板，从 jiazhuangai.com 
 
 所有路径均相对于本 Skill 目录（`<SKILL_DIR>`）解析，不写死任何机器私有路径：
 
-- `<SKILL_DIR>/scripts/fetch_daily.py`：调用 `jiazhuangai.com` 公开中文接口，按**北京时间（Asia/Shanghai）**自动翻页拉取目标日期的全部文章与完整正文，输出 JSON 与按版块分组的 `*_source.md`。
+- `<SKILL_DIR>/scripts/fetch_daily.py`：调用 `jiazhuangai.com` 公开中文接口，按**北京时间（Asia/Shanghai）**自动翻页拉取目标日期的全部文章与完整正文，输出 JSON 与按版块分组的 `*_source.md`；默认同步触发**3 天滚动清理**（`--keep-days 3`），自动删除过期素材与草稿。
+- `<SKILL_DIR>/scripts/cleanup_old.py`：按文件名中的 `YYYY-MM-DD` 日期安全清理 `<OUT_DIR>/data`、`<OUT_DIR>/drafts`、`<OUT_DIR>/runs` 下超过保留天数的历史产物（默认保留最近 3 天，支持 `--dry-run` 预览与自定义 `--keep-days`）。
 - `<SKILL_DIR>/scripts/render_cover.py`：基于本机 Chrome/Patchright 与 HTML/CSS 零成本渲染高清中文封面与信息卡，支持 `wechat`（2.35:1）、`feed`（16:9，头条/百家号/大鱼号/知乎）、`xhs`（3:4 竖版卡片）。
 - `<SKILL_DIR>/references/platforms/`：各平台独立写作提示词模板（可按平台单独迭代风格，互不干扰）：
   - [微信公众号深度日刊](references/platforms/wechat.md)（`sau wechat upload-article`）
@@ -39,6 +40,15 @@ python3 <SKILL_DIR>/scripts/fetch_daily.py --out-dir <OUT_DIR>/data
 ```
 
 - 默认自动计算**北京时间昨天**（`YYYY-MM-DD`），也可显式传入 `--date 2026-12-05`。
+- **自动 3 天滚动清理（防长期占盘）**：`fetch_daily.py` 默认附带 `--keep-days 3`，每次拉取完成会自动清理 `<OUT_DIR>/data` 与 `<OUT_DIR>/drafts` 下日期早于「今天（北京时间）- 3 天」的旧 `.json`/`.md`/`.txt`/封面与卡片目录（不含 `YYYY-MM-DD` 日期的文件与当前 `--date` 永不误删；传 `--keep-days 0` 可关闭）。
+- **命名约定**：写草稿与渲染图片时，目录名或文件名务必包含 `YYYY-MM-DD`（如 `<OUT_DIR>/drafts/<DATE>_wechat_cover.png`、`<OUT_DIR>/drafts/cards_v2_<DATE>/`、`<OUT_DIR>/drafts/xhs_<DATE>/`），以便自动清理准确覆盖全部每日产物。
+- 如需手动检查或单独清理，可执行：
+  ```bash
+  # 先预览将被清理的过期产物（不删除）
+  python3 <SKILL_DIR>/scripts/cleanup_old.py --work-dir <OUT_DIR> --keep-days 3 --dry-run
+  # 正式执行清理
+  python3 <SKILL_DIR>/scripts/cleanup_old.py --work-dir <OUT_DIR> --keep-days 3
+  ```
 - 检查输出 JSON 中的 `count`：
   - **若 `count == 0`**：直接汇报「昨日 `jiazhuangai.com` 无新文章，跳过本次生成与发布」并停止，**严禁编造新闻或拿前天旧文顶替**。
   - **若 `count > 0`**：完整阅读 `<OUT_DIR>/data/<DATE>_source.md`（超长时分段读完），确保昨日全部文章 1 篇不漏。
