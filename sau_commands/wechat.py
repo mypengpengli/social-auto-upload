@@ -2,7 +2,7 @@
 from __future__ import annotations
 import json
 from uploader.wechat_uploader.article import WechatArticle
-from uploader.wechat_uploader.constants import WECHAT_ORIGINALITY
+from uploader.wechat_uploader.constants import WECHAT_CREATION_SOURCES, WECHAT_ORIGINALITY
 from uploader.wechat_uploader.session import check_wechat_account, login_wechat_account
 from sau_commands.arguments import (
     add_runtime_flags, existing_file_path, resolve_account_file,
@@ -32,7 +32,11 @@ def register(platform_parsers):
     wechat_article.add_argument("--author", help="可选作者名，最多 8 字")
     wechat_article.add_argument("--cover", type=existing_file_path, help="可选独立封面图片")
     wechat_article.add_argument("--originality", choices=WECHAT_ORIGINALITY, default="none",
-                                help="创作来源声明：none 不声明，original 声明原创")
+                                help="原创声明：none 不声明，original 自动声明文字原创")
+    wechat_article.add_argument("--creation-source", choices=WECHAT_CREATION_SOURCES, default="none",
+                                help="创作来源声明：none(无需声明)/ai(内容由AI生成)/media(官方媒体或网络新闻)/"
+                                     "fiction(剧情演绎)/personal(个人观点)/medical(健康医疗)/investment(投资观点)")
+    wechat_article.add_argument("--origin-url", help="可选「原文链接」（文章底部阅读原文地址，如 https://jiazhuangai.com/）")
     wechat_article.add_argument("--no-broadcast", action="store_true",
                                 help="发表但不群发通知；默认开启群发")
     wechat_article.add_argument("--prepare-only", action="store_true", help="填写并检查后结束，不点击发表")
@@ -56,7 +60,8 @@ async def run(args):
         app = WechatArticle(
             title=args.title, content_file=args.content_file, account_file=account_file,
             digest=args.digest, author=args.author, cover=args.cover,
-            originality=args.originality, broadcast=not args.no_broadcast,
+            originality=args.originality, creation_source=args.creation_source,
+            origin_url=args.origin_url, broadcast=not args.no_broadcast,
             prepare_only=args.prepare_only, headless=args.headless, debug=args.debug,
             qr_timeout=args.qr_timeout,
         )

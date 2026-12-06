@@ -22,5 +22,17 @@ WECHAT_IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp")
 # 登录页特征：未登录访问后台首页会被重定向到根路径并显示扫码框。
 WECHAT_LOGIN_HINTS = ("login", "scanlogin", "cgi-bin/loginpage")
 
-# 创作来源声明的可选提交值。创作声明必须由作者按实际内容选择，CLI 只做传递。
+# 创作原创声明的可选提交值。
 WECHAT_ORIGINALITY = ("none", "original")
+
+# 创作来源声明的可选值及其在微信公众平台页面上的单选文案。
+WECHAT_CREATION_SOURCE_LABELS = {
+    "none": "无需声明",
+    "ai": "内容由AI生成",
+    "media": "素材来源官方媒体/网络新闻",
+    "fiction": "内容剧情演绎，仅供娱乐",
+    "personal": "个人观点，仅供参考",
+    "medical": "健康医疗分享，仅供参考",
+    "investment": "投资观点，仅供参考",
+}
+WECHAT_CREATION_SOURCES = tuple(WECHAT_CREATION_SOURCE_LABELS.keys())

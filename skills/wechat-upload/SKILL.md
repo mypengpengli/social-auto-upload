@@ -44,15 +44,25 @@ sau wechat check --account creator
 ```
 
 ```powershell
-sau wechat upload-article --account creator --title "文章标题" --content-file "文章.md" --digest "一句话摘要" --cover "封面.png"
+sau wechat upload-article --account creator --title "文章标题" --content-file "文章.md" --digest "一句话摘要" --author "作者名" --cover "封面.png" --originality original --creation-source none --origin-url "https://example.com/" --no-broadcast
 ```
 
 - `--digest`：摘要，省略则由公众号用正文开头生成。
 - `--author`：署名，最多 8 字。
-- `--cover`：独立封面图片；省略则用公众号默认封面策略，封面不是发布必填项。
-- `--originality`：`none`（默认，不声明）或 `original`（声明原创）。按实际创作方式选择，不要为流量虚报原创。
-- `--no-broadcast`：发表但不群发通知；默认开启群发。群发会向全部粉丝推送，请确认后再发。
-- `--prepare-only`：填写并核对后结束，不点击发表；会在编辑器留下远端草稿。
+- `--cover`：独立封面图片；省略则用公众号默认封面策略（新图文公开发表通常要求至少有一张封面图，建议提供）。
+- `--originality`：`none`（默认，不声明）或 `original`（自动打开「原创」弹窗勾选文字原创、同意协议并确定）。
+- `--creation-source`：自动填写「创作来源」声明，避免点击发表后弹窗打断流程。可选值：`none`（默认，`无需声明`）、`ai`（`内容由AI生成`）、`media`（`素材来源官方媒体/网络新闻`）、`fiction`（`内容剧情演绎，仅供娱乐`）、`personal`（`个人观点，仅供参考`）、`medical`（`健康医疗分享，仅供参考`）、`investment`（`投资观点，仅供参考`）。
+- `--origin-url`：可选「原文链接」（`http://` 或 `https://` 开头），自动写入底部「阅读原文」地址。
+- `--no-broadcast`：发表但不群发通知（自动将发表弹窗中默认开启的「群发通知」开关关闭并复核）；不传则开启群发。群发会向全部粉丝推送，请确认后再发。
+- `--prepare-only`：填写并核对（含封面与声明设置）后结束，不点击发表；会在编辑器留下远端草稿。
+
+### AI 自主填写与判断原则
+
+由 Agent 执行发布时，**所有可由程序自动填写的表单与声明弹窗都应由 AI 自主判断并通过参数一次填完**，不要把「原创」「创作来源」「原文链接」「群发开关」留给人类手动点击：
+
+1. **创作来源自主判断**：根据文章实际生产方式自动选择 `--creation-source`（例如 AI 生成/改写选 `ai`，整理新闻素材选 `media`，个人专栏评论选 `personal`，理财/股票观点选 `investment`，普通原创教程无特殊声明需求选 `none`）。
+2. **原创声明自主判断**：若明确属于账号主自有内容或已获授权的原创综述，传入 `--originality original`；若存在第三方搬运/版权归属不明确的情况，先向用户确认再填，切勿盲目虚报原创。
+3. **仅在真正不确定或平台强制人工校验时打扰用户**：业务策略（如是否开启全员群发通知、未知来源归属）不确定时先简短询问用户一次；微信官方强制的最终「管理员微信扫码验证」则由程序停在二维码处提示管理员扫码。
 
 提交前核对标题、正文首段、摘要和账号绑定。编辑器恢复出非空草稿时不会自动清理，请先到后台处理。
 

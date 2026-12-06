@@ -6,8 +6,10 @@
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import re
+import time
 from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
@@ -17,6 +19,7 @@ from patchright.async_api import Page, async_playwright, expect
 from utils.article_render import load_article
 from uploader.wechat_uploader.constants import (
     WECHAT_ARTICLE_PATH, WECHAT_ARTICLE_TITLE_MAX, WECHAT_AUTHOR_MAX,
+    WECHAT_CREATION_SOURCE_LABELS, WECHAT_CREATION_SOURCES,
     WECHAT_DIGEST_MAX, WECHAT_IMAGE_SUFFIXES, WECHAT_TIMEZONE, WECHAT_ORIGINALITY,
 )
 from uploader.wechat_uploader.session import (
@@ -45,12 +48,18 @@ def build_article_url(token: str) -> str:
             f"&createType=0&token={token}&lang=zh_CN")
 
 
+def is_wechat_edit_url(url: str) -> bool:
+    """判断当前是否仍停留在图文编辑页，避免把编辑页 URL 误判为发表完成跳转。"""
+    lowered = (url or "").lower()
+    return "action=edit" in lowered or "appmsg_edit" in lowered
+
+
 class WechatArticle:
     """按原稿填写图文并核对；发表只触发一次，扫码验证交给管理员。"""
 
     def __init__(self, title, content_file, account_file, digest=None, author=None,
-                 cover=None, originality="none", broadcast=True, prepare_only=False,
-                 headless=False, debug=False, qr_timeout=600):
+                 cover=None, originality="none", creation_source="none", origin_url=None,
+                 broadcast=True, prepare_only=False, headless=False, debug=False, qr_timeout=600):
         self.title = title
         self.content_file = Path(content_file).expanduser().resolve()
         self.account_file = Path(account_file).resolve()
@@ -58,6 +67,8 @@ class WechatArticle:
         self.author = author
         self.cover = Path(cover).expanduser().resolve() if cover else None
         self.originality = originality
+        self.creation_source = creation_source
+        self.origin_url = origin_url.strip() if isinstance(origin_url, str) and origin_url.strip() else None
         self.broadcast = broadcast
         self.prepare_only = prepare_only
         self.headless = headless
@@ -73,7 +84,11 @@ class WechatArticle:
         if self.author is not None and len(self.author) > WECHAT_AUTHOR_MAX:
             raise ValueError(f"微信公众号作者最多 {WECHAT_AUTHOR_MAX} 字")
         if self.originality not in WECHAT_ORIGINALITY:
-            raise ValueError(f"创作来源声明必须为: {', '.join(WECHAT_ORIGINALITY)}")
+            raise ValueError(f"原创声明必须为: {', '.join(WECHAT_ORIGINALITY)}")
+        if self.creation_source not in WECHAT_CREATION_SOURCES:
+            raise ValueError(f"创作来源声明必须为: {', '.join(WECHAT_CREATION_SOURCES)}")
+        if self.origin_url is not None and not self.origin_url.startswith(("http://", "https://")):
+            raise ValueError("原文链接必须以 http:// 或 https:// 开头")
         if self.qr_timeout <= 0:
             raise ValueError("扫码验证期限必须大于 0 秒")
         self.document = load_article(self.content_file)
@@ -277,6 +292,202 @@ class WechatArticle:
         if await cover_preview.count():
             await expect(cover_preview).to_be_visible(timeout=15000)
 
+    async def _fill_creation_source_dialog(self, page: Page) -> bool:
+        """在已弹出的「创作来源」对话框中自动勾选目标单选并点击确认。"""
+        dialog = page.locator(".weui-desktop-dialog:visible").filter(has_text="创作来源").first
+        if await dialog.count() < 1 or not await dialog.is_visible():
+            return False
+        target_label = WECHAT_CREATION_SOURCE_LABELS[self.creation_source]
+        option = dialog.locator("label").filter(has_text=target_label).first
+        await expect(option).to_be_visible(timeout=5000)
+        await option.click()
+        confirm = dialog.locator(
+            "button.weui-desktop-btn_primary:not(.weui-desktop-btn_disabled):visible"
+        ).filter(has_text=re.compile(r"^(确认|确定)$")).first
+        await expect(confirm).to_be_visible(timeout=5000)
+        await confirm.click()
+        await page.wait_for_timeout(600)
+        return True
+
+    async def configure_article_settings(self, page: Page) -> None:
+        """在点击发表前自动完成原文链接、原创声明与创作来源声明，避免发表时卡在人工弹窗。"""
+        await self.dismiss_editor_popups(page)
+
+        # 1) 原文链接（可选，如 https://jiazhuangai.com/）
+        if self.origin_url:
+            url_trigger = page.locator("#article_setting_area2 .js_article_url_allow_click").first
+            await expect(url_trigger).to_be_visible(timeout=10000)
+            await url_trigger.scroll_into_view_if_needed()
+            await url_trigger.click()
+            url_input = page.locator('input[placeholder*="原文链接"]:visible').first
+            await expect(url_input).to_be_visible(timeout=10000)
+            await url_input.fill(self.origin_url)
+            ok_btn = page.locator("a.jsPopoverBt:visible").filter(has_text="确定").first
+            if await ok_btn.count() < 1:
+                ok_btn = page.locator("button.weui-desktop-btn_primary:visible").filter(
+                    has_text=re.compile(r"^(确定|确认)$")
+                ).last
+            await expect(ok_btn).to_be_visible(timeout=5000)
+            await ok_btn.click()
+            await page.wait_for_timeout(500)
+
+        # 2) 原创声明（--originality original 时自动声明文字原创并勾选协议）
+        if self.originality == "original":
+            orig_trigger = page.locator("#js_original .js_original_apply, #js_original .js_edit_ori").first
+            await expect(orig_trigger).to_be_visible(timeout=10000)
+            await orig_trigger.scroll_into_view_if_needed()
+            await orig_trigger.click()
+            orig_dialog = page.locator(".weui-desktop-dialog:visible").filter(has_text="声明类型").first
+            await expect(orig_dialog).to_be_visible(timeout=10000)
+            text_orig = orig_dialog.locator("label").filter(has_text="文字原创").first
+            if await text_orig.count() and await text_orig.is_visible():
+                await text_orig.click()
+            agree_box = orig_dialog.locator(".weui-desktop-dialog__ft input.weui-desktop-form__checkbox").first
+            if await agree_box.count() and not await agree_box.is_checked():
+                # 不能直接点 label 中心，否则会点中《原创声明使用协议》外链；优先勾选复选框或点击左侧方框。
+                agree_icon = orig_dialog.locator(".weui-desktop-dialog__ft .weui-desktop-icon-checkbox").first
+                if await agree_icon.count() and await agree_icon.is_visible():
+                    await agree_icon.click()
+                if not await agree_box.is_checked():
+                    await agree_box.check(force=True)
+                if not await agree_box.is_checked():
+                    agree_label = orig_dialog.locator(".weui-desktop-dialog__ft label").first
+                    await agree_label.click(position={"x": 8, "y": 10})
+            ok_btn = orig_dialog.locator(
+                "button.weui-desktop-btn_primary:not(.weui-desktop-btn_disabled):visible"
+            ).filter(has_text=re.compile(r"^(确定|确认)$")).first
+            await expect(ok_btn).to_be_visible(timeout=5000)
+            await ok_btn.click()
+            await expect(orig_dialog).to_be_hidden(timeout=10000)
+            await page.wait_for_timeout(400)
+
+        # 3) 创作来源声明（始终显式设置，避免点击发表后临时弹窗打断流程）
+        claim_trigger = page.locator("#js_claim_source_area .js_claim_source_desc").first
+        if await claim_trigger.count() and await claim_trigger.is_visible():
+            await claim_trigger.scroll_into_view_if_needed()
+            await claim_trigger.click()
+            await page.wait_for_timeout(600)
+            await self._fill_creation_source_dialog(page)
+
+    async def _set_broadcast_switch(self, page: Page, dialog) -> None:
+        """把「群发通知」开关精确对齐到 self.broadcast，并严格复核开关状态避免误群发。"""
+        checkbox = dialog.locator("input.weui-desktop-switch__input, input[type='checkbox']").first
+        if await checkbox.count() < 1:
+            return
+        is_on = await checkbox.is_checked()
+        if is_on == self.broadcast:
+            return
+        # WeUI 开关的 input 通常由外层 label/switch__box 控制，优先点可见外层，再回退强制点击。
+        for target in (
+            checkbox.locator("xpath=ancestor::label[1]"),
+            dialog.locator(".weui-desktop-switch__box, .weui-desktop-switch").first,
+            checkbox,
+        ):
+            try:
+                if await target.count() < 1:
+                    continue
+                await target.click(force=True)
+                await page.wait_for_timeout(400)
+                if await checkbox.is_checked() == self.broadcast:
+                    return
+            except Exception:
+                continue
+        raise RuntimeError(
+            f"未能将微信公众号「群发通知」开关切换为 {'开启' if self.broadcast else '关闭'}，已中止发表以防误操作"
+        )
+
+    async def _is_publish_completed(self, page: Page) -> bool:
+        """判断是否已离开编辑页或页面明确出现发表成功提示。"""
+        if not is_wechat_edit_url(page.url):
+            return True
+        success_loc = page.get_by_text(re.compile(r"发表成功|群发成功|已发表|已进入发表队列"))
+        try:
+            if await success_loc.count() and await success_loc.first.is_visible():
+                return True
+        except Exception:
+            pass
+        return False
+
+    async def _publish_and_wait(self, page: Page, result: dict, result_file: Path) -> None:
+        """点击发表后等待异步草稿保存完成、自动处理全套发表弹窗，仅在管理员扫码处暂停等待。"""
+        publish = page.locator("button.mass_send:visible").first
+        if await publish.count() < 1:
+            publish = page.get_by_role("button", name="发表", exact=True).last
+        await expect(publish).to_be_enabled(timeout=30000)
+        result["status"] = "submission_unknown"
+        result_file.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+        await publish.click()
+
+        # 点击发表后微信会先异步保存草稿（约 2–5 秒提示「保存成功」），再依次弹出后续弹窗。
+        handled_broadcast = False
+        modal_deadline = time.monotonic() + 25.0
+        while time.monotonic() < modal_deadline:
+            if await self._is_publish_completed(page):
+                break
+
+            # 仅在已处理完发表方式弹窗后，才检查可见对话框内是否出现管理员扫码验证，避免被编辑器文字误触发。
+            if handled_broadcast:
+                qr_dialog = page.locator(".weui-desktop-dialog:visible").filter(
+                    has_text=re.compile(r"微信验证|扫码.*验证|管理员.*验证|微信扫一扫|安全验证|扫描二维码")
+                ).first
+                if await qr_dialog.count() and await qr_dialog.is_visible():
+                    break
+
+            # 1) 如仍有创作来源声明弹窗，自动按配置选择并确认
+            if await self._fill_creation_source_dialog(page):
+                modal_deadline = max(modal_deadline, time.monotonic() + 15.0)
+                continue
+
+            # 2) 「发表 / 群发通知」弹窗
+            pub_dialog = page.locator(".weui-desktop-dialog:visible").filter(has_text="群发通知").first
+            if not handled_broadcast and await pub_dialog.count() and await pub_dialog.is_visible():
+                await self._set_broadcast_switch(page, pub_dialog)
+                handled_broadcast = True
+                modal_publish = pub_dialog.locator(
+                    "button.weui-desktop-btn_primary:not(.weui-desktop-btn_disabled):visible"
+                ).filter(has_text=re.compile(r"^(发表|确认发表|继续发表)$")).first
+                await expect(modal_publish).to_be_visible(timeout=5000)
+                await modal_publish.click()
+                modal_deadline = max(modal_deadline, time.monotonic() + 15.0)
+                await page.wait_for_timeout(1200)
+                continue
+
+            # 3) 二次确认弹窗（仅在点击过发表方式弹窗后处理继续发表 / 确认发表 / 继续群发 / 确定）
+            if handled_broadcast:
+                continue_btn = page.locator(
+                    ".weui-desktop-dialog:visible button.weui-desktop-btn_primary:visible"
+                ).filter(has_text=re.compile(r"^(继续发表|确认发表|继续群发|确定|确认)$")).first
+                if await continue_btn.count() and await continue_btn.is_visible():
+                    await continue_btn.click()
+                    modal_deadline = max(modal_deadline, time.monotonic() + 15.0)
+                    await page.wait_for_timeout(1200)
+                    continue
+
+            await page.wait_for_timeout(600)
+
+        # 如仍停留在编辑页，等待管理员扫码或确认发表完成（绝不误把编辑页 URL 当成已完成）。
+        if not await self._is_publish_completed(page):
+            qr_shot = result_file.with_suffix(".qr.png")
+            try:
+                await page.screenshot(path=str(qr_shot), full_page=False)
+                result["qr_screenshot"] = str(qr_shot)
+            except Exception:
+                pass
+            result["status"] = "awaiting_admin_qr"
+            result["message"] = "已自动完成全部声明与发表设置；请在打开的 Chrome 中用管理员微信扫码完成最终验证"
+            result_file.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+            print(f"已自动完成声明与发表设置，请用管理员微信扫描页面二维码完成最终验证（截图：{qr_shot}）；程序正在等待...", flush=True)
+            deadline = time.monotonic() + self.qr_timeout
+            while time.monotonic() < deadline:
+                if await self._is_publish_completed(page):
+                    break
+                await asyncio.sleep(1.0)
+            else:
+                raise TimeoutError(
+                    f"等待管理员扫码/发表完成超时（{self.qr_timeout}s）；"
+                    "禁止自动重试，请先到公众号后台「发表记录」核实"
+                )
+
     async def main(self) -> dict:
         """填写并可发表；扫码验证由管理员完成，程序在二维码处暂停等待。"""
         self.validate_upload_args()
@@ -288,7 +499,8 @@ class WechatArticle:
             "title": self.title, "content_file": str(self.content_file),
             "digest": self.digest, "author": self.author,
             "cover": str(self.cover) if self.cover else None,
-            "originality": self.originality, "broadcast": self.broadcast,
+            "originality": self.originality, "creation_source": self.creation_source,
+            "origin_url": self.origin_url, "broadcast": self.broadcast,
             "identity": self.identity, "result_file": str(result_file),
         }
 
@@ -311,6 +523,7 @@ class WechatArticle:
 
                 await self.fill_article_form(page)
                 await self.upload_cover(page)
+                await self.configure_article_settings(page)
                 result.update(images=self.uploaded_images, manifest=self.document.manifest,
                               editor_url=page.url)
                 result["status"] = "prepared"
@@ -321,58 +534,13 @@ class WechatArticle:
                 if self.prepare_only:
                     return result
 
-                # 发表后依次处理创作来源声明、发表方式与群发确认；每步只点一次。
-                publish = page.get_by_role("button", name="发表", exact=True).last
-                await expect(publish).to_be_enabled(timeout=30000)
-                result["status"] = "submission_unknown"
-                result_file.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
-                await publish.click()
-
-                # 创作来源声明：按用户选择处理，不擅自替作者声明原创。
-                try:
-                    declare = page.get_by_role("button", name=re.compile("声明|原创|不声明|无需声明"))
-                    if await declare.count() and await declare.first.is_visible(timeout=5000):
-                        if self.originality == "original":
-                            await page.get_by_role("button", name=re.compile("声明原创")).first.click()
-                        else:
-                            await page.get_by_role("button", name=re.compile("无需声明|不声明")).first.click()
-                except Exception:
-                    pass
-
-                # 发表方式弹窗：群发通知开关按 --broadcast 决定。
-                try:
-                    if await page.get_by_text("发表方式", exact=False).count():
-                        if self.broadcast:
-                            toggle = page.locator('.weui-desktop-switch, [role="switch"]').first
-                            if await toggle.count() and "on" not in (await toggle.get_attribute("class") or ""):
-                                await toggle.click()
-                        await page.get_by_role("button", name="发表", exact=True).last.click()
-                        # 已开启群发通知的二次确认。
-                        continue_btn = page.get_by_role("button", name=re.compile("继续发表"))
-                        if await continue_btn.count() and await continue_btn.last.is_visible(timeout=5000):
-                            await continue_btn.last.click()
-                except Exception:
-                    pass
-
                 submitted = True
-                # 管理员扫码验证：检测到二维码后暂停等待，超时则如实报告未知。
-                try:
-                    qr_hint = page.get_by_text(re.compile("扫码.*验证|管理员.*验证"))
-                    if await qr_hint.count() and await qr_hint.first.is_visible(timeout=5000):
-                        result["status"] = "awaiting_admin_qr"
-                        result["message"] = "请用管理员微信扫码完成验证"
-                        result_file.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
-                        print("请用管理员微信扫描页面二维码完成验证；程序正在等待...", flush=True)
-                        await expect(page).to_have_url(
-                            re.compile(r"mp\.weixin\.qq\.com.*(home|appmsg)"),
-                            timeout=self.qr_timeout * 1000)
-                except Exception:
-                    pass
+                await self._publish_and_wait(page, result, result_file)
 
-                await page.wait_for_timeout(3000)
+                await page.wait_for_timeout(2000)
                 result["status"] = "submitted"
-                result["message"] = ("已提交发表；如触发扫码验证请确认已完成，"
-                                     "并到「已发表」核实发布结果")
+                result["final_url"] = page.url
+                result["message"] = ("已完成发表提交并离开编辑页；请到公众号后台「发表记录」做最终核实")
                 result["success"] = True
                 await page.screenshot(path=str(result_file.with_suffix(".submitted.png")), full_page=True)
                 return result

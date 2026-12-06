@@ -14,23 +14,29 @@
 
 ### 核心优势
 
-1. **微信公众号（`sau wechat`）已通过真机全链路验证（原版实机不可用）**
+1. **微信公众号（`sau wechat`）已通过真机登录 → 预填 → 真实公开发表全链路验证（原版实机不可用）**
    - **修复登录后昵称读取竞态**：原版在扫码跳转到 `/cgi-bin/home?token=...` 后未等待 DOM 渲染即零等待读取昵称，实机直接报错并丢弃会话；本 Fork 增加页面加载等待、15 秒轮询、新版后台昵称选择器兼容以及 `window.wx.commonData` / `cgiData` 全局数据兜底（[session.py](./uploader/wechat_uploader/session.py)）。
    - **自动清理遮挡编辑区的弹窗**：自动关闭微信公众号编辑器首次打开时的多页新手引导弹窗（`.education-dialog`）与合规提示气泡（`.chat_tips_popover`），避免拦截表单点击。
    - **修复标题与正文 ProseMirror 选择器冲突**：原版 `TITLE_EDITOR` 误匹配不可编辑外层 `div`，且 `BODY_EDITOR` 按文档序会误选中标题编辑器导致正文覆盖标题；现已精确隔离两个 ProseMirror 实例（[article.py](./uploader/wechat_uploader/article.py)）。
-   - **修复新版封面上传与两步裁剪流**：原版封面选择器失效且只点「确定」；本 Fork 适配悬停封面区触发 `#js_cover_null a.js_imagedialog`，等待 `weui-desktop-btn_disabled` 解除后完成「下一步 → 裁剪确认」全流程并等待封面预览落盘，同时补充摘要 `keyup` 触发。
-   - **补齐回归单测**：[test_wechat_uploader.py](./tests/test_wechat_uploader.py) 扩充至 14 项单测，覆盖延迟渲染、JS 全局兜底、HTML 实体解码、超时诊断与选择器隔离。
-2. **修复上游测试套件失败项，全仓库 19 个测试文件 100% 通过**
+   - **修复新版封面上传与两步裁剪流**：适配悬停封面区触发 `#js_cover_null a.js_imagedialog`，等待 `weui-desktop-btn_disabled` 解除后完成「下一步 → 裁剪确认」全流程并等待封面预览落盘，同时补充摘要 `keyup` 触发。
+   - **全自动原创/创作来源/原文链接与真实发表弹窗（发表前零手动点击）**：
+     - 新增 `--origin-url`（自动填写底部「阅读原文」链接）与 `--creation-source`（支持 7 项官方创作来源单选自动勾选并确认）。
+     - 完整自动化 `--originality original`（自动勾选文字原创、精准勾选协议复选框避免误点协议链接、点击确定）。
+     - 修复原版「发表」流程 4 处缺陷：耐心等待微信异步保存草稿、严格对齐并复核「群发通知」开关（`--no-broadcast` 绝不误群发）、修复编辑页 URL 误判发表完成导致提前关浏览器的问题，并在进入「微信验证」管理员扫码步时自动截存 `.qr.png`（便于后续接入远程通知）。
+   - **补齐回归单测**：[test_wechat_uploader.py](./tests/test_wechat_uploader.py) 扩充至 16 项单测，覆盖延迟渲染、JS 全局兜底、HTML 实体解码、参数校验、编辑页 URL 判定与选择器隔离。
+2. **内置可跨机器迁移的多平台日更写作 Skill（`skills/ai-daily-roundup`）**
+   - 采用「**1 次素材抓取 + 统一反幻觉事实层 + 5 套分平台独立写作提示词 + 自动封面/信息卡渲染**」架构，支持微信公众号（2.35:1）、小红书 3:4 竖版卡片图文、知乎技术专栏、头条/百家号/大鱼号资讯流（16:9）、雪球产业视角，并内置「AI 自主判断填写所有声明字段，仅在不确定或平台强制风控时打扰人类」原则，零硬编码路径，克隆仓库即可移交给任意 Agent 执行定时日更。
+3. **修复上游测试套件失败项，全仓库 19 个测试文件 100% 通过**
    - 修正 [test_xiaohongshu_uploader.py](./tests/test_xiaohongshu_uploader.py) 中与上传器源码不同步的超时断言（`2000` → `4000`），避免换机部署验收时 CI / 单测红灯。
-3. **跨机器迁移与团队复用友好**
+4. **跨机器迁移与团队复用友好**
    - `conf.py` 与 `cookies/` 严格忽略不入库，避免泄露账号会话和覆盖本机 Chrome 路径。
-   - 完整保留 19 个平台 Agent Skill（`skills/`），换机后可直接通过软链或复制接入 Antigravity / Claude Code / Codex / OpenClaw。
+   - 完整保留 19 个平台发布 Skill + 新增 `ai-daily-roundup` 写作 Skill（共 20 个，位于 `skills/`），换机后可直接通过软链或复制接入 Antigravity / Claude Code / Codex / OpenClaw。
 
 ### 实机验证进度
 
 | 平台 | 登录 & `check` | 草稿/预填验证 | 真实发布验证 | 备注 |
 | --- | --- | --- | --- | --- |
-| 微信公众号 (`wechat`) | ✅ 已验证 | ✅ 已验证（标题/作者/摘要/Markdown/内嵌图/封面裁剪） | ⏳ 待实发 | 已修复 5 处上游真机 Bug |
+| 微信公众号 (`wechat`) | ✅ 已验证 | ✅ 已验证（标题/作者/摘要/Markdown/内嵌图/封面裁剪） | ✅ 已验证（全自动原文链接/文字原创/创作来源/关闭群发，末步管理员扫码即发表） | 已累计修复 9 处上游真机 Bug |
 | 其他平台 | ⏳ 持续实测中 | ⏳ | ⏳ | 随联调进度持续更新 |
 
 ### 换机快速部署（Linux / macOS）

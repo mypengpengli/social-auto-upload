@@ -6,7 +6,7 @@ from pathlib import Path
 
 from sau_cli import build_parser
 from uploader.wechat_uploader.article import (
-    BODY_EDITOR, TITLE_EDITOR, WechatArticle, build_article_url,
+    BODY_EDITOR, TITLE_EDITOR, WechatArticle, build_article_url, is_wechat_edit_url,
 )
 from uploader.wechat_uploader.constants import WECHAT_ARTICLE_PATH
 from uploader.wechat_uploader.session import (
@@ -61,6 +61,12 @@ class WechatArticleValidationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self._article(originality="unknown").validate_upload_args()
 
+    def test_validate_rejects_invalid_creation_source_and_origin_url(self):
+        with self.assertRaises(ValueError):
+            self._article(creation_source="bad").validate_upload_args()
+        with self.assertRaises(ValueError):
+            self._article(origin_url="jiazhuangai.com").validate_upload_args()
+
     def test_validate_rejects_missing_account(self):
         with self.assertRaises(FileNotFoundError):
             self._article().validate_upload_args()
@@ -83,10 +89,13 @@ class WechatCliTests(unittest.TestCase):
             "wechat", "upload-article", "--account", "creator",
             "--title", "标题", "--content-file", content_path,
             "--no-broadcast", "--prepare-only", "--originality", "original",
+            "--creation-source", "ai", "--origin-url", "https://jiazhuangai.com/",
         ])
         self.assertTrue(args.no_broadcast)
         self.assertTrue(args.prepare_only)
         self.assertEqual(args.originality, "original")
+        self.assertEqual(args.creation_source, "ai")
+        self.assertEqual(args.origin_url, "https://jiazhuangai.com/")
 
 
 class _FakeLocator:
@@ -155,6 +164,11 @@ class WechatIdentityAndSelectorTests(unittest.TestCase):
         self.assertIn("contenteditable", TITLE_EDITOR)
         self.assertIn("#ueditor_0", BODY_EDITOR)
         self.assertNotIn(", .ProseMirror", BODY_EDITOR)
+
+    def test_edit_url_detection_avoids_false_publish_completion(self):
+        self.assertTrue(is_wechat_edit_url(build_article_url("123456789")))
+        self.assertFalse(is_wechat_edit_url("https://mp.weixin.qq.com/cgi-bin/home?t=home/index&token=123456789"))
+        self.assertFalse(is_wechat_edit_url("https://mp.weixin.qq.com/cgi-bin/appmsgpublish?sub=list&token=123456789"))
 
 
 if __name__ == "__main__":
