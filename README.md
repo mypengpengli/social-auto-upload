@@ -6,7 +6,49 @@
 [![Agent Skills](https://img.shields.io/badge/Agent%20Skills-19-0D9488?logo=github)](./docs/skill-distribution.md)
 [![skills.sh](https://img.shields.io/badge/skills.sh-Agent%20Skills-4B32C3?logo=github)](https://www.skills.sh/dreammis/social-auto-upload/douyin-upload)
 
-`social-auto-upload` 是一个面向内容创作者和运营者的多平台发布工具，提供统一 CLI 和供 Codex、OpenClaw、Claude Code 等 Agent 使用的 Skill。
+`social-auto-upload` 是一个面向内容创作者和运营者的多平台发布工具，提供统一 CLI 和供 Codex、OpenClaw、Claude Code、Antigravity 等 Agent 使用的 Skill。
+
+## 🚀 本 Fork 增强与实机修复（对比原版 `dreammis/social-auto-upload`）
+
+本仓库为 [`mypengpengli/social-auto-upload`](https://github.com/mypengpengli/social-auto-upload) 维护分支，基于上游 `dreammis/social-auto-upload` 持续开展**真实账号端到端联调、选择器实机修复与回归测试补齐**，重点解决上游“仅跑通纯逻辑或停在扫码前、实机上线即报错”的痛点：
+
+### 核心优势
+
+1. **微信公众号（`sau wechat`）已通过真机全链路验证（原版实机不可用）**
+   - **修复登录后昵称读取竞态**：原版在扫码跳转到 `/cgi-bin/home?token=...` 后未等待 DOM 渲染即零等待读取昵称，实机直接报错并丢弃会话；本 Fork 增加页面加载等待、15 秒轮询、新版后台昵称选择器兼容以及 `window.wx.commonData` / `cgiData` 全局数据兜底（[session.py](./uploader/wechat_uploader/session.py)）。
+   - **自动清理遮挡编辑区的弹窗**：自动关闭微信公众号编辑器首次打开时的多页新手引导弹窗（`.education-dialog`）与合规提示气泡（`.chat_tips_popover`），避免拦截表单点击。
+   - **修复标题与正文 ProseMirror 选择器冲突**：原版 `TITLE_EDITOR` 误匹配不可编辑外层 `div`，且 `BODY_EDITOR` 按文档序会误选中标题编辑器导致正文覆盖标题；现已精确隔离两个 ProseMirror 实例（[article.py](./uploader/wechat_uploader/article.py)）。
+   - **修复新版封面上传与两步裁剪流**：原版封面选择器失效且只点「确定」；本 Fork 适配悬停封面区触发 `#js_cover_null a.js_imagedialog`，等待 `weui-desktop-btn_disabled` 解除后完成「下一步 → 裁剪确认」全流程并等待封面预览落盘，同时补充摘要 `keyup` 触发。
+   - **补齐回归单测**：[test_wechat_uploader.py](./tests/test_wechat_uploader.py) 扩充至 14 项单测，覆盖延迟渲染、JS 全局兜底、HTML 实体解码、超时诊断与选择器隔离。
+2. **修复上游测试套件失败项，全仓库 19 个测试文件 100% 通过**
+   - 修正 [test_xiaohongshu_uploader.py](./tests/test_xiaohongshu_uploader.py) 中与上传器源码不同步的超时断言（`2000` → `4000`），避免换机部署验收时 CI / 单测红灯。
+3. **跨机器迁移与团队复用友好**
+   - `conf.py` 与 `cookies/` 严格忽略不入库，避免泄露账号会话和覆盖本机 Chrome 路径。
+   - 完整保留 19 个平台 Agent Skill（`skills/`），换机后可直接通过软链或复制接入 Antigravity / Claude Code / Codex / OpenClaw。
+
+### 实机验证进度
+
+| 平台 | 登录 & `check` | 草稿/预填验证 | 真实发布验证 | 备注 |
+| --- | --- | --- | --- | --- |
+| 微信公众号 (`wechat`) | ✅ 已验证 | ✅ 已验证（标题/作者/摘要/Markdown/内嵌图/封面裁剪） | ⏳ 待实发 | 已修复 5 处上游真机 Bug |
+| 其他平台 | ⏳ 持续实测中 | ⏳ | ⏳ | 随联调进度持续更新 |
+
+### 换机快速部署（Linux / macOS）
+
+```bash
+git clone https://github.com/mypengpengli/social-auto-upload.git
+cd social-auto-upload
+uv sync
+cp conf.example.py conf.py   # 按本机路径设置 LOCAL_CHROME_PATH（如 /usr/bin/google-chrome）
+# 可选：将 sau CLI 链接到 PATH，并将 skills/* 接入本地 Agent
+ln -sf "$(pwd)/.venv/bin/sau" ~/.local/bin/sau
+# 运行单测确认环境正常
+.venv/bin/python -m unittest discover -s tests -p "test_wechat_uploader.py" -v
+```
+
+> 提示：Linux 桌面环境下运行有头浏览器命令（如 `sau wechat login` / `upload-article`）需确保已设置 `DISPLAY` 与 `XAUTHORITY`（例如 `DISPLAY=:10.0`）。
+
+---
 
 支持的视频、文章、图文发布平台及对应入口见下表。
 
@@ -63,6 +105,7 @@ CLI 命令按平台维护在 `sau_commands/`，发布流程位于 `uploader/`。
 
 ## 目录
 
+- [🚀 本 Fork 增强与实机修复](#-本-fork-增强与实机修复对比原版-dreammissocial-auto-upload)
 - [💡 功能特性](#功能特性)
 - [💾 安装指南](#安装指南)
 - [🤖 AI Agent](#ai-agent)

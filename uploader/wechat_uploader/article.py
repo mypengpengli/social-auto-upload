@@ -24,9 +24,18 @@ from uploader.wechat_uploader.session import (
 )
 
 
-TITLE_EDITOR = '.title-editor__input .ProseMirror, #title-editor .ProseMirror, .title-editor__input'
-BODY_EDITOR = '#ueditor_0 .ProseMirror, .ProseMirror[contenteditable="true"]'
+TITLE_EDITOR = '.title-editor__input .ProseMirror[contenteditable="true"], #title-editor .ProseMirror[contenteditable="true"]'
+BODY_EDITOR = '#ueditor_0 .ProseMirror[contenteditable="true"]'
 DIGEST_INPUT = '#js_description'
+
+# 编辑器首次打开或功能上新时可能弹出新手引导/合规提示，遮挡正文与封面操作。
+ONBOARDING_DISMISS_SELECTORS = (
+    ".education-dialog:visible .weui-desktop-dialog__close-btn",
+    ".education-dialog:visible button:has-text('我知道了')",
+    ".weui-desktop-dialog:visible button:has-text('我知道了')",
+    ".chat_tips_popover:visible button",
+    ".chat_tips_popover:visible a",
+)
 
 
 def build_article_url(token: str) -> str:
@@ -84,9 +93,30 @@ class WechatArticle:
             if image.suffix.lower() not in WECHAT_IMAGE_SUFFIXES:
                 raise ValueError(f"正文图片格式不支持: {image.suffix}")
 
+    async def dismiss_editor_popups(self, page: Page) -> None:
+        """关闭遮挡编辑区的新手引导弹窗与提示气泡，避免拦截点击。"""
+        for _ in range(6):
+            closed = False
+            for selector in ONBOARDING_DISMISS_SELECTORS:
+                locator = page.locator(selector)
+                if await locator.count() < 1:
+                    continue
+                try:
+                    await locator.first.click(timeout=2000)
+                    await page.wait_for_timeout(400)
+                    closed = True
+                    break
+                except Exception:
+                    continue
+            if not closed:
+                break
+
     async def fill_article_form(self, page: Page) -> None:
         """填写标题、摘要与正文；图片按原稿位置逐个上传。"""
+        await self.dismiss_editor_popups(page)
         title = page.locator(TITLE_EDITOR).first
+        if await title.count() < 1:
+            title = page.locator('#title, input[name="title"]').first
         await expect(title).to_be_visible(timeout=30000)
         await title.click()
         await title.press("ControlOrMeta+A")
@@ -98,6 +128,7 @@ class WechatArticle:
             digest = page.locator(DIGEST_INPUT)
             await expect(digest).to_have_count(1)
             await digest.fill(self.digest)
+            await digest.dispatch_event("keyup")
             await expect(digest).to_have_value(self.digest)
         if self.author:
             author = page.locator('#author')
@@ -105,6 +136,8 @@ class WechatArticle:
                 await author.fill(self.author)
 
         body = page.locator(BODY_EDITOR).first
+        if await body.count() < 1:
+            body = page.locator('.ProseMirror[contenteditable="true"]').last
         await expect(body).to_be_visible(timeout=30000)
         await body.click()
         await body.press("ControlOrMeta+A")
@@ -198,22 +231,51 @@ class WechatArticle:
         """通过图片库上传独立封面；封面为可选项，失败时明确报错。"""
         if self.cover is None:
             return
-        # 封面 "+" 框用真实鼠标点击才会弹出选图菜单；DOM click 实测无效。
-        cover_box = page.locator('.appmsg_cover, .cover, [class*="cover_area"]').first
-        await cover_box.click(position={"x": 20, "y": 20})
-        await page.get_by_text("从图片库选择", exact=True).click()
+        await self.dismiss_editor_popups(page)
+        # 悬停或点击封面区才会弹出选图菜单；不同版本 DOM 结构略有差异。
+        cover_box = page.locator(
+            '#js_cover_area .select-cover__btn, .appmsg_cover, .cover, #js_cover_area'
+        ).first
+        await cover_box.scroll_into_view_if_needed()
+        await cover_box.hover()
+        pick_library = page.locator(
+            '#js_cover_null a.js_imagedialog, #js_cover_area a.js_imagedialog:visible'
+        ).first
+        if not await pick_library.is_visible():
+            await cover_box.click()
+        await expect(pick_library).to_be_visible(timeout=10000)
+        await pick_library.click()
         file_input = page.locator('.js_upload_btn_container input[type="file"]').first
         await expect(file_input).to_have_count(1, timeout=15000)
         await file_input.set_input_files(str(self.cover))
         await page.get_by_text(self.cover.name, exact=False).first.wait_for(state="visible", timeout=30000)
-        await page.get_by_role("button", name="确定", exact=True).last.click()
-        # 封面裁剪确认弹窗；不同账号可能不出现，仅在出现时点击。
-        try:
-            confirm = page.get_by_role("button", name="确认", exact=True)
-            if await confirm.count() and await confirm.last.is_visible():
-                await confirm.last.click()
-        except Exception:
-            pass
+        # 图片库弹窗中按钮禁用态由 weui-desktop-btn_disabled 控制，需等上传完成并自动选中后生效。
+        step_btn = page.locator(
+            'button.weui-desktop-btn_primary:not(.weui-desktop-btn_disabled):visible'
+        ).filter(has_text=re.compile(r"^(下一步|确定)$")).first
+        await expect(step_btn).to_be_visible(timeout=30000)
+        step_label = (await step_btn.inner_text()).strip()
+        await step_btn.click()
+        # 新版图片库选完封面点击「下一步」后会进入裁剪确认弹窗，待裁剪预览就绪后点击「确认/完成」。
+        if step_label == "下一步":
+            confirm = page.locator(
+                'button.weui-desktop-btn_primary:not(.weui-desktop-btn_disabled):visible'
+            ).filter(has_text=re.compile(r"^(确认|完成|确定)$")).first
+            await expect(confirm).to_be_visible(timeout=15000)
+            await confirm.click()
+        else:
+            try:
+                confirm = page.locator(
+                    'button.weui-desktop-btn_primary:not(.weui-desktop-btn_disabled):visible'
+                ).filter(has_text=re.compile(r"^(确认|完成)$")).first
+                if await confirm.count() and await confirm.is_visible():
+                    await confirm.click()
+            except Exception:
+                pass
+        # 等待封面预览生效或弹窗关闭，避免封面尚未落盘就截图或提交。
+        cover_preview = page.locator('#js_cover_area .js_cover_preview_new').first
+        if await cover_preview.count():
+            await expect(cover_preview).to_be_visible(timeout=15000)
 
     async def main(self) -> dict:
         """填写并可发表；扫码验证由管理员完成，程序在二维码处暂停等待。"""

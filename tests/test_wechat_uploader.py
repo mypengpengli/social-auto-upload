@@ -1,12 +1,17 @@
 """微信公众号 uploader 的纯逻辑与 CLI 注册验证（不依赖真实浏览器）。"""
+import asyncio
 import tempfile
 import unittest
 from pathlib import Path
 
 from sau_cli import build_parser
-from uploader.wechat_uploader.article import WechatArticle, build_article_url
+from uploader.wechat_uploader.article import (
+    BODY_EDITOR, TITLE_EDITOR, WechatArticle, build_article_url,
+)
 from uploader.wechat_uploader.constants import WECHAT_ARTICLE_PATH
-from uploader.wechat_uploader.session import wechat_is_login_url, wechat_token_from_url
+from uploader.wechat_uploader.session import (
+    read_wechat_identity, wechat_is_login_url, wechat_token_from_url,
+)
 
 
 class WechatUrlTests(unittest.TestCase):
@@ -82,6 +87,74 @@ class WechatCliTests(unittest.TestCase):
         self.assertTrue(args.no_broadcast)
         self.assertTrue(args.prepare_only)
         self.assertEqual(args.originality, "original")
+
+
+class _FakeLocator:
+    def __init__(self, text_fn):
+        self._text_fn = text_fn
+        self.first = self
+
+    async def count(self):
+        return 1 if self._text_fn() else 0
+
+    async def inner_text(self, timeout=2000):
+        return self._text_fn()
+
+
+class _FakePage:
+    def __init__(self, dom_sequence=None, js_name="", title=""):
+        self._dom_sequence = list(dom_sequence or [])
+        self._js_name = js_name
+        self._title = title
+        self._calls = 0
+
+    async def wait_for_load_state(self, state, timeout=15000):
+        return None
+
+    def locator(self, selector):
+        def _current():
+            if selector != ".weui-desktop-account__nickname":
+                return ""
+            idx = min(self._calls, len(self._dom_sequence) - 1) if self._dom_sequence else -1
+            self._calls += 1
+            return self._dom_sequence[idx] if idx >= 0 else ""
+
+        return _FakeLocator(_current)
+
+    async def evaluate(self, script):
+        return self._js_name
+
+    async def title(self):
+        return self._title
+
+
+class WechatIdentityAndSelectorTests(unittest.TestCase):
+    def test_read_identity_waits_for_delayed_dom_nickname(self):
+        page = _FakePage(dom_sequence=["", "", "  小汪玩Ai  "])
+        identity = asyncio.run(read_wechat_identity(page, timeout_ms=2000, poll_interval=0.01))
+        self.assertEqual(identity, {"nickname": "小汪玩Ai"})
+
+    def test_read_identity_falls_back_to_js_common_data_and_unescapes(self):
+        page = _FakePage(dom_sequence=[""], js_name="AI &amp; Lab")
+        identity = asyncio.run(read_wechat_identity(page, timeout_ms=500, poll_interval=0.01))
+        self.assertEqual(identity, {"nickname": "AI & Lab"})
+
+    def test_read_identity_falls_back_to_page_title(self):
+        page = _FakePage(dom_sequence=[""], js_name="", title="公众号后台 - 测试号")
+        identity = asyncio.run(read_wechat_identity(page, timeout_ms=500, poll_interval=0.01))
+        self.assertEqual(identity, {"nickname": "测试号"})
+
+    def test_read_identity_raises_with_title_on_timeout(self):
+        page = _FakePage(dom_sequence=[""], js_name="", title="微信公众平台")
+        with self.assertRaises(RuntimeError) as ctx:
+            asyncio.run(read_wechat_identity(page, timeout_ms=50, poll_interval=0.01))
+        self.assertIn("微信公众平台", str(ctx.exception))
+
+    def test_editor_selectors_target_editable_prosemirror_only(self):
+        self.assertNotIn(", .title-editor__input", TITLE_EDITOR)
+        self.assertIn("contenteditable", TITLE_EDITOR)
+        self.assertIn("#ueditor_0", BODY_EDITOR)
+        self.assertNotIn(", .ProseMirror", BODY_EDITOR)
 
 
 if __name__ == "__main__":
