@@ -19,7 +19,8 @@ summary: 使用 sau 发布抖音视频/图文，并结合官方 douyin-open-cli 
 | 任务类型 | 必须使用的通道 | 对应命令 |
 | --- | --- | --- |
 | 视频发布 / 定时 / 封面 / 合集 / 自主声明 | 浏览器自动化（Patchright） | `sau douyin login / check / upload-video` |
-| 图文发布 / BGM / 定时 | 浏览器自动化（Patchright） | `sau douyin login / check / upload-note` |
+| 图文发布 / BGM / 自主声明 / 定时 | 浏览器自动化（Patchright） | `sau douyin login / check / upload-note` |
+| 创作者后台作品核验（视频+图文，复用浏览器 Cookie） | 浏览器只读查询 | `sau douyin verify --account <name> --source creator [--title "<关键词>"]` |
 | 仅填写表单、停在发布前人工检查 | 独立工具（不走发布命令） | [douyin-fill](https://github.com/huiguyy/douyin-fill) |
 | 安装/更新官方 `douyin-open-cli` | 官方二进制（SHA-256 校验） | `sau douyin open-setup` |
 | 官方 CLI 扫码授权 / 状态 / 退出 | 抖音开放平台 OAuth | `sau douyin open-login / open-status / open-logout` |
@@ -39,7 +40,10 @@ summary: 使用 sau 发布抖音视频/图文，并结合官方 douyin-open-cli 
 | 抖音登录 | `sau douyin login --account <name>` | 生成或刷新创作者中心 Cookie |
 | Cookie 校验 | `sau douyin check --account <name>` | 检查指定账号 Cookie 是否有效 |
 | 视频上传 | `sau douyin upload-video ...` | 上传并发布抖音视频（支持双封面、合集、自主声明、商品链接、定时） |
-| 图文上传 | `sau douyin upload-note ...` | 上传并发布抖音图文（支持 `--notef` 文件正文、`--bgm`、定时） |
+| 图文上传 | `sau douyin upload-note ...` | 上传并发布抖音图文（支持 `--notef`、`--bgm`、`--declaration`、`--prepare-only`、定时） |
+| 后台核验（复用 Cookie） | `sau douyin verify --account <name> --source creator [--title "..."]` | 只读查询抖音创作者中心「内容管理」（支持视频与图文，无需单独授权官方 CLI） |
+
+自主声明由 AI 判断自动填写，不留给人工点击弹窗：抖音自主声明单选实测选项为 `内容由AI生成`、`内容为个人观点或见解`、`内容为转载信息`、`内容含营销推广信息`、`虚构演绎，仅供娱乐`、`无需添加自主声明`（省略 `--declaration` 即保持默认不声明）。
 
 元数据约定：
 - 视频使用 `title + desc + tags`

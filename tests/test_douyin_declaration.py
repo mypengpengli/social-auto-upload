@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from uploader.douyin_uploader import main as douyin_main
-from uploader.douyin_uploader.main import DouYinVideo
+from uploader.douyin_uploader.main import DouYinNote, DouYinVideo
 
 
 class DouyinDeclarationTests(unittest.TestCase):
@@ -95,6 +95,56 @@ class DouyinDeclarationTests(unittest.TestCase):
 
         context.close.assert_awaited_once()
         browser.close.assert_awaited_once()
+
+    def test_note_supports_explicit_declaration_and_prepare_only(self):
+        note = DouYinNote(
+            image_paths=["a.png"],
+            note="正文内容",
+            tags=["AI日报"],
+            publish_date=0,
+            account_file="/tmp/cookie.json",
+            title="测试标题",
+            declaration="内容为个人观点或见解",
+            prepare_only=True,
+        )
+        self.assertEqual(note.declaration, "内容为个人观点或见解")
+        self.assertTrue(note.prepare_only)
+        note.set_self_declaration = AsyncMock(return_value=True)
+        page = object()
+        asyncio.run(note.apply_self_declaration(page))
+        note.set_self_declaration.assert_awaited_once_with(page, "内容为个人观点或见解")
+
+    def test_filter_douyin_creator_works_dedupes_and_matches_title_or_id(self):
+        works = [
+            {
+                "aweme_id": "7676863077953867043",
+                "item_title": "昨日AI新内容｜11条更新3个能直接用",
+                "desc": "昨日AI新内容｜11条更新3个能直接用 正文",
+                "create_time": 1796552000,
+                "is_pic_word": True,
+                "status": {"in_reviewing": False, "reviewed": True},
+            },
+            {
+                "aweme_id": "7676863077953867043",
+                "item_title": "昨日AI新内容｜11条更新3个能直接用",
+                "desc": "duplicate page item",
+                "create_time": 1796552000,
+            },
+            {
+                "aweme_id": "7347693504186895654",
+                "item_title": "",
+                "desc": "另一条视频 #猫咪",
+                "create_time": 1710768212,
+            },
+        ]
+        by_title = douyin_main.filter_douyin_creator_works(works, title="昨日ai新内容")
+        self.assertEqual(len(by_title), 1)
+        self.assertEqual(by_title[0]["aweme_id"], "7676863077953867043")
+        self.assertTrue(by_title[0]["is_pic_word"])
+
+        by_id = douyin_main.filter_douyin_creator_works(works, video_id="7347693504186895654")
+        self.assertEqual(len(by_id), 1)
+        self.assertIn("猫咪", by_id[0]["desc"])
 
 
 if __name__ == "__main__":

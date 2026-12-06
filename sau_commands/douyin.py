@@ -12,6 +12,7 @@ from uploader.douyin_uploader.main import (
     DouYinVideo,
     cookie_auth as douyin_cookie_auth,
     douyin_setup,
+    verify_douyin_creator_work,
 )
 from uploader.douyin_uploader.open_cli import (
     install_douyin_open_cli,
@@ -68,11 +69,16 @@ def register(platform_parsers):
     upload_note_parser = douyin_actions.add_parser("upload-note", help="Upload one note to Douyin")
     upload_note_parser.add_argument("--account", required=True, help="Douyin user-defined account_name")
     upload_note_parser.add_argument("--images", required=True, nargs="+", type=existing_file_path, help="Image file paths")
-    upload_note_parser.add_argument("--title", required=True, help="Note title")
+    upload_note_parser.add_argument("--title", required=True, help="Note title (<=20 chars)")
     upload_note_parser.add_argument("--note", default="", help="Optional note content")
-    upload_note_parser.add_argument("--notef", default="", help="Read note content from file (txt/md)")
+    upload_note_parser.add_argument("--notef", "--note-file", dest="notef", default="", help="Read note content from file (txt/md)")
     upload_note_parser.add_argument("--tags", default="", help="Comma-separated tags, such as tag1,tag2")
     upload_note_parser.add_argument("--bgm", default="", help="BGM music name to search and select")
+    upload_note_parser.add_argument(
+        "--declaration",
+        help="Exact Douyin self-declaration option text (e.g. 内容为个人观点或见解 / 内容由AI生成); omitted means leave default",
+    )
+    upload_note_parser.add_argument("--prepare-only", action="store_true", help="Upload and fill only; do not click publish")
     upload_note_parser.add_argument("--schedule", type=schedule_value, help=f"Schedule time in {schedule_help}")
     add_runtime_flags(upload_note_parser)
 
@@ -138,13 +144,20 @@ def register(platform_parsers):
 
     verify_parser = douyin_actions.add_parser(
         "verify",
-        help="Verify whether a published video appears in recent works via official douyin-open-cli",
+        help="Verify whether a published video/note appears in recent works (via open-cli or creator manage cookie)",
     )
-    verify_parser.add_argument("--account", default=None, help="Optional local account alias for isolated open-cli credentials")
+    verify_parser.add_argument("--account", default=None, help="Local account alias")
     verify_parser.add_argument("--use-default-auth", action="store_true", help="Use douyin-open-cli global default credential store")
     verify_parser.add_argument("--title", default=None, help="Expected title substring to match")
     verify_parser.add_argument("--video-id", default=None, help="Expected numeric video/item ID to match")
-    verify_parser.add_argument("--count", type=int, default=20, help="How many recent videos to inspect (1-30)")
+    verify_parser.add_argument("--count", type=int, default=20, help="How many recent videos to inspect (1-30, open-cli only)")
+    verify_parser.add_argument(
+        "--source",
+        choices=("open-cli", "creator"),
+        default="open-cli",
+        help="Verification source: open-cli (official OAuth CLI) or creator (reuse browser cookie on 内容管理, supports notes & videos)",
+    )
+    add_runtime_flags(verify_parser)
 
 
 @dataclass(slots=True)
@@ -179,6 +192,8 @@ class DouyinNoteUploadRequest:
     debug: bool = True
     headless: bool = True
     bgm: str = ""
+    declaration: str | None = None
+    prepare_only: bool = False
 
 
 async def login_douyin_account(account_name: str, headless: bool = True) -> dict:
@@ -245,6 +260,8 @@ async def upload_note(request: DouyinNoteUploadRequest) -> Path:
         debug=request.debug,
         headless=request.headless,
         bgm=request.bgm,
+        declaration=request.declaration,
+        prepare_only=request.prepare_only,
     )
     await app.douyin_upload_note()
     return account_file
@@ -310,9 +327,14 @@ async def run(args):
             debug=args.debug,
             headless=args.headless,
             bgm=args.bgm or "",
+            declaration=getattr(args, "declaration", None),
+            prepare_only=getattr(args, "prepare_only", False),
         )
         await upload_note(request)
-        print(f"Douyin note upload submitted: {len(request.image_files)} images")
+        if request.prepare_only:
+            print(f"Douyin note prepared (not published): {len(request.image_files)} images")
+        else:
+            print(f"Douyin note upload submitted: {len(request.image_files)} images")
         return 0
 
     if args.action == "open-setup":
@@ -379,13 +401,24 @@ async def run(args):
         return 0 if result.get("ok", False) else 1
 
     if args.action == "verify":
-        result = verify_published_video(
-            args.account,
-            title=args.title,
-            video_id=args.video_id,
-            count=args.count,
-            use_default_auth=args.use_default_auth,
-        )
+        if getattr(args, "source", "open-cli") == "creator":
+            if not args.account:
+                raise ValueError("--source creator 必须指定 --account")
+            account_file = resolve_account_file("douyin", args.account)
+            result = await verify_douyin_creator_work(
+                account_file,
+                title=args.title,
+                video_id=args.video_id,
+                headless=getattr(args, "headless", True),
+            )
+        else:
+            result = verify_published_video(
+                args.account,
+                title=args.title,
+                video_id=args.video_id,
+                count=args.count,
+                use_default_auth=args.use_default_auth,
+            )
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0 if result.get("verified", False) else 1
 

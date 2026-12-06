@@ -69,13 +69,15 @@ sau douyin upload-note \
   [--notef <note-text-file>] \
   [--tags tag1,tag2] \
   [--bgm "<music-name>"] \
+  [--declaration "<exact-declaration-text>"] \
+  [--prepare-only] \
   [--schedule "YYYY-MM-DD HH:MM"] \
   [--debug] \
   [--headless | --headed]
 ```
 
-- 必填参数：`--account`、`--images`（不支持 GIF，最多 35 张）、`--title`
-- 可选参数：`--note`、`--notef`（从 txt/md 文件读取正文）、`--tags`、`--bgm`（搜索并选择背景音乐）、`--schedule`、`--debug`、`--headless` / `--headed`
+- 必填参数：`--account`、`--images`（不支持 GIF，最多 35 张）、`--title`（最多 20 字）
+- 可选参数：`--note`、`--notef`（`--note-file`，从 txt/md 文件读取正文）、`--tags`、`--bgm`（搜索并选择背景音乐）、`--declaration`（抖音自主声明精确选项文案，如 `内容为个人观点或见解` / `内容由AI生成`）、`--prepare-only`（仅上传与填表不点击发布）、`--schedule`、`--debug`、`--headless` / `--headed`
 
 ---
 
@@ -127,15 +129,25 @@ sau douyin list-videos \
 ### 发布后作品核验
 
 ```bash
+# 方式 A：复用浏览器 Cookie 只读核验「内容管理」（支持视频 + 图文，无需单独 OAuth）
 sau douyin verify \
   --account <account> \
+  --source creator \
+  [--title "<title-substring>"] \
+  [--video-id <numeric-id>] \
+  [--headless | --headed]
+
+# 方式 B：官方 douyin-open-cli 只读核验（视频）
+sau douyin verify \
+  --account <account> \
+  [--source open-cli] \
   [--title "<title-substring>"] \
   [--video-id <numeric-id>] \
   [--count 20] \
   [--use-default-auth]
 ```
 
-- 至少提供 `--title` 或 `--video-id` 之一；命中返回退出码 `0`（`"verified": true`），未命中或查询失败返回退出码 `1`。
+- `--source creator` 直接复用 `cookies/douyin_<account>.json` 查询创作者中心 `/janus/douyin/creator/pc/work_list`，可同时核验视频与图文；命中返回退出码 `0`（`"verified": true`），未命中返回 `1`。
 
 ### 提取作品口播/高质量文本
 

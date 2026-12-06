@@ -23,6 +23,7 @@ summary: 一份素材源 + 多平台差异化写作模板，从 jiazhuangai.com 
 - `<SKILL_DIR>/references/platforms/`：各平台独立写作提示词模板（可按平台单独迭代风格，互不干扰）：
   - [微信公众号深度日刊](references/platforms/wechat.md)（`sau wechat upload-article`）
   - [小红书 3:4 卡片图文](references/platforms/xiaohongshu.md)（`sau xiaohongshu upload-note`）
+  - [抖音 3:4 卡片图文](references/platforms/douyin-note.md)（`sau douyin upload-note`）
   - [知乎硬核技术专栏](references/platforms/zhihu.md)（`sau zhihu upload-article`）
   - [头条号 / 百家号 / 大鱼号资讯流](references/platforms/feed-articles.md)（`sau dayu upload-article` 等）
   - [雪球产业与算力成本视角](references/platforms/xueqiu.md)（`sau xueqiu upload-article`）
