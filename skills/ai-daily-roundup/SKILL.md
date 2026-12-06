@@ -80,16 +80,12 @@ python3 <SKILL_DIR>/scripts/fetch_daily.py --out-dir <OUT_DIR>/data
   --brand "小汪玩Ai" \
   --tags "标签1" "标签2" "标签3"
 
-# 小红书 3:4 竖版卡片 (1080x1440) —— 可多次调用生成封面卡 + 分版块速览卡
+# 多图卡片图文（小红书 / 抖音 / 快手）高密度 3:4 轮播套图（1080x1440）—— 严禁只做寥寥一行字的空卡片！
+# 通过 --cards-json 一次性渲染：图1封面总览目录 + 图2..N深度条目卡（每卡2条、严格全局连续编号 01..11，
+# 每条含「核心数据指标 + 进展拆解 + 怎么上手 + 避坑提醒」）+ 尾页三色行动决策清单
 <REPO>/.venv/bin/python <SKILL_DIR>/scripts/render_cover.py \
-  --preset xhs \
-  --out <OUT_DIR>/drafts/<DATE>_xhs_01.png \
-  --date "2026.12.05" --count 11 \
-  --title "昨日AI圈11条大更新" \
-  --subtitle "能本地跑的、能省钱的、要避坑的全在这" \
-  --brand "小汪玩Ai" \
-  --bullets "Qwen4-35B开源：成本砍到1/6，24G内存可跑" "英伟达CodecMem：长视频显存压7.6倍" "Molmo 3：开源4B/8B首次学会3D测距" \
-  --tags "AI日报" "大模型" "开源AI"
+  --cards-json <OUT_DIR>/drafts/<DATE>_cards/deck.json \
+  --out-dir <OUT_DIR>/drafts/<DATE>_cards
 ```
 
 ### 第 4 步：衔接 `sau` CLI 分发与安全护栏
