@@ -24,20 +24,25 @@
      - 完整自动化 `--originality original`（自动勾选文字原创、精准勾选协议复选框避免误点协议链接、点击确定）。
      - 修复原版「发表」流程 4 处缺陷：耐心等待微信异步保存草稿、严格对齐并复核「群发通知」开关（`--no-broadcast` 绝不误群发）、修复编辑页 URL 误判发表完成导致提前关浏览器的问题，并在进入「微信验证」管理员扫码步时自动截存 `.qr.png`（便于后续接入远程通知）。
    - **补齐回归单测**：[test_wechat_uploader.py](./tests/test_wechat_uploader.py) 扩充至 16 项单测，覆盖延迟渲染、JS 全局兜底、HTML 实体解码、参数校验、编辑页 URL 判定与选择器隔离。
-2. **内置可跨机器迁移的多平台日更写作 Skill（`skills/ai-daily-roundup`）**
+2. **小红书（`sau xiaohongshu`）已通过真机登录 → 5 图轮播 + 原创声明 + 无头公开发表 → 后台 `verify` 全链路验证（原版 2026 实机发布失效）**
+   - **修复 2026 版 `<xhs-publish-btn>` 阴影 DOM 发布按钮与无限死循环**：新版小红书将底部「发布 / 定时发布」封装进 closed Shadow DOM Web Component，原版 `button:has-text("发布")` 易命中页面隐藏节点并在 `while True:` 中无限卡死；本 Fork 优先穿透 `xhs-publish-btn >> button`、检查 `submit-disabled` 状态并采用有界等待与安全超时提示（[main.py](./uploader/xiaohongshu_uploader/main.py)）。
+   - **修复原版硬编码空白「来源转载」声明的缺陷，补齐真正的「原创声明」与 6 项「内容类型声明」**：原版 `check_original_declaration` 无论用户意图如何都会去点「来源转载」并填写空字符串；现拆分为 `--original`（自动打开「原创声明」开关、精确勾选《原创声明须知》复选框并点击「声明原创」）与 `--declaration {none,ai,fiction,ad,self-shot,repost}` + `--repost-source`，并校验互斥关系，实现零手动弹窗点击。
+   - **补齐全图就绪等待、`--notef`、`--prepare-only` 与全新只读后台核验 `sau xiaohongshu verify`**：修复图片上传选择器（兼容 `.jpg,.jpeg,.png,.webp`）、等待全部 `N` 张预览图加载完成再填表避免丢图；支持 `--notef` 读取多段 UTF-8 正文文件与 `--prepare-only` 预填检查；新增 `sau xiaohongshu verify` 只读抓取创作者后台「笔记管理」接口（`/api/galaxy/v2/creator/note/user/posted`）输出结构化 JSON 确认作品 ID 与状态，全流程支持纯无头自动化运行。
+3. **内置可跨机器迁移的多平台日更写作 Skill（`skills/ai-daily-roundup`）**
    - 采用「**1 次素材抓取 + 统一反幻觉事实层 + 5 套分平台独立写作提示词 + 自动封面/信息卡渲染**」架构，支持微信公众号（2.35:1）、小红书 3:4 竖版卡片图文、知乎技术专栏、头条/百家号/大鱼号资讯流（16:9）、雪球产业视角，并内置「AI 自主判断填写所有声明字段，仅在不确定或平台强制风控时打扰人类」原则，零硬编码路径，克隆仓库即可移交给任意 Agent 执行定时日更。
-3. **修复上游测试套件失败项，全仓库 19 个测试文件 100% 通过**
-   - 修正 [test_xiaohongshu_uploader.py](./tests/test_xiaohongshu_uploader.py) 中与上传器源码不同步的超时断言（`2000` → `4000`），避免换机部署验收时 CI / 单测红灯。
-4. **跨机器迁移与团队复用友好**
+4. **修复上游测试套件失败项，全仓库测试 100% 通过**
+   - 修正 [test_xiaohongshu_uploader.py](./tests/test_xiaohongshu_uploader.py) 中与上传器源码不同步的超时断言（`2000` → `4000`），并扩充至 14 项小红书单测与 16 项微信单测，避免换机部署验收时单测红灯。
+5. **跨机器迁移与团队复用友好**
    - `conf.py` 与 `cookies/` 严格忽略不入库，避免泄露账号会话和覆盖本机 Chrome 路径。
    - 完整保留 19 个平台发布 Skill + 新增 `ai-daily-roundup` 写作 Skill（共 20 个，位于 `skills/`），换机后可直接通过软链或复制接入 Antigravity / Claude Code / Codex / OpenClaw。
 
 ### 实机验证进度
 
-| 平台 | 登录 & `check` | 草稿/预填验证 | 真实发布验证 | 备注 |
-| --- | --- | --- | --- | --- |
-| 微信公众号 (`wechat`) | ✅ 已验证 | ✅ 已验证（标题/作者/摘要/Markdown/内嵌图/封面裁剪） | ✅ 已验证（全自动原文链接/文字原创/创作来源/关闭群发，末步管理员扫码即发表） | 已累计修复 9 处上游真机 Bug |
-| 其他平台 | ⏳ 持续实测中 | ⏳ | ⏳ | 随联调进度持续更新 |
+| 平台 | 登录 & `check` | 草稿/预填验证 | 真实发布验证 | 后台 `verify` 核验 | 备注 |
+| --- | --- | --- | --- | --- | --- |
+| 微信公众号 (`wechat`) | ✅ 已验证 | ✅ 已验证（标题/作者/摘要/Markdown/内嵌图/封面裁剪） | ✅ 已验证（全自动原文链接/文字原创/创作来源/关闭群发，末步管理员扫码） | ✅ 后台发表记录已核实 | 已累计修复 9 处上游真机 Bug |
+| 小红书 (`xiaohongshu`) | ✅ 已验证 | ✅ 已验证（5 张 3:4 卡片/多段正文/6 话题/原创声明） | ✅ 已验证（**纯无头零手动点击**一次发布成功） | ✅ 新增 `sau xiaohongshu verify` 核验通过 | 修复阴影 DOM 发布按钮、硬编码空白转载、全图等待等 6 处 Bug |
+| 其他平台 | ⏳ 持续实测中 | ⏳ | ⏳ | ⏳ | 下一站：抖音图文 / 快手图文 / 知乎 / 雪球 / 百家号与头条补齐 |
 
 ### 换机快速部署（Linux / macOS）
 

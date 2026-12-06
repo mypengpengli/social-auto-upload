@@ -1,15 +1,18 @@
 """xiaohongshu 的命令参数与执行逻辑。"""
 from __future__ import annotations
+import json
 import sys
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from uploader.xiaohongshu_uploader.main import (
+    XHS_DECLARATION_TYPES,
     XIAOHONGSHU_PUBLISH_STRATEGY_IMMEDIATE,
     XIAOHONGSHU_PUBLISH_STRATEGY_SCHEDULED,
     XiaoHongShuNote,
     XiaoHongShuVideo,
     cookie_auth as xiaohongshu_cookie_auth,
+    verify_xiaohongshu_note,
     xiaohongshu_setup,
 )
 from sau_commands.arguments import (
@@ -43,16 +46,41 @@ def register(platform_parsers):
     xiaohongshu_upload_video_parser.add_argument("--tags", default="", help="Comma-separated tags, such as tag1,tag2")
     xiaohongshu_upload_video_parser.add_argument("--schedule", type=schedule_value, help=f"Schedule time in {schedule_help}")
     xiaohongshu_upload_video_parser.add_argument("--thumbnail", type=existing_file_path, help="Optional thumbnail path")
+    xiaohongshu_upload_video_parser.add_argument("--original", action="store_true", help="Enable Xiaohongshu 原创声明 and auto-confirm agreement")
+    xiaohongshu_upload_video_parser.add_argument(
+        "--declaration",
+        choices=XHS_DECLARATION_TYPES,
+        default="none",
+        help="内容类型声明：none/ai/fiction/ad/self-shot/repost",
+    )
+    xiaohongshu_upload_video_parser.add_argument("--repost-source", default="", help="媒体来源名称（--declaration repost 时必填）")
+    xiaohongshu_upload_video_parser.add_argument("--prepare-only", action="store_true", help="仅上传并填表，不点击发布")
     add_runtime_flags(xiaohongshu_upload_video_parser)
 
     xiaohongshu_upload_note_parser = xiaohongshu_actions.add_parser("upload-note", help="Upload one note to Xiaohongshu")
     xiaohongshu_upload_note_parser.add_argument("--account", required=True, help="Xiaohongshu user-defined account_name")
     xiaohongshu_upload_note_parser.add_argument("--images", required=True, nargs="+", type=existing_file_path, help="Image file paths")
-    xiaohongshu_upload_note_parser.add_argument("--title", required=True, help="Note title")
+    xiaohongshu_upload_note_parser.add_argument("--title", required=True, help="Note title (<=20 chars)")
     xiaohongshu_upload_note_parser.add_argument("--note", default="", help="Optional note content")
+    xiaohongshu_upload_note_parser.add_argument("--notef", "--note-file", dest="notef", type=existing_file_path, help="Read UTF-8 note content from file")
     xiaohongshu_upload_note_parser.add_argument("--tags", default="", help="Comma-separated tags, such as tag1,tag2")
     xiaohongshu_upload_note_parser.add_argument("--schedule", type=schedule_value, help=f"Schedule time in {schedule_help}")
+    xiaohongshu_upload_note_parser.add_argument("--original", action="store_true", help="Enable Xiaohongshu 原创声明 and auto-confirm agreement")
+    xiaohongshu_upload_note_parser.add_argument(
+        "--declaration",
+        choices=XHS_DECLARATION_TYPES,
+        default="none",
+        help="内容类型声明：none/ai/fiction/ad/self-shot/repost",
+    )
+    xiaohongshu_upload_note_parser.add_argument("--repost-source", default="", help="媒体来源名称（--declaration repost 时必填）")
+    xiaohongshu_upload_note_parser.add_argument("--prepare-only", action="store_true", help="仅上传并填表，不点击发布")
     add_runtime_flags(xiaohongshu_upload_note_parser)
+
+    xiaohongshu_verify_parser = xiaohongshu_actions.add_parser("verify", help="Read-only verify published/reviewing notes in 笔记管理")
+    xiaohongshu_verify_parser.add_argument("--account", required=True, help="Xiaohongshu user-defined account_name")
+    xiaohongshu_verify_parser.add_argument("--title", default=None, help="Title substring to match")
+    xiaohongshu_verify_parser.add_argument("--note-id", default=None, help="Exact Xiaohongshu note ID to match")
+    add_runtime_flags(xiaohongshu_verify_parser)
 
 
 @dataclass(slots=True)
@@ -67,6 +95,10 @@ class XiaohongshuVideoUploadRequest:
     publish_strategy: str = XIAOHONGSHU_PUBLISH_STRATEGY_IMMEDIATE
     debug: bool = True
     headless: bool = True
+    original: bool = False
+    declaration: str = "none"
+    repost_source: str = ""
+    prepare_only: bool = False
 
 
 @dataclass(slots=True)
@@ -80,6 +112,10 @@ class XiaohongshuNoteUploadRequest:
     publish_strategy: str = XIAOHONGSHU_PUBLISH_STRATEGY_IMMEDIATE
     debug: bool = True
     headless: bool = True
+    original: bool = False
+    declaration: str = "none"
+    repost_source: str = ""
+    prepare_only: bool = False
 
 
 async def login_xiaohongshu_account(account_name: str, headless: bool = True) -> dict:
@@ -113,6 +149,10 @@ async def upload_xiaohongshu_video(request: XiaohongshuVideoUploadRequest) -> Pa
         publish_strategy=request.publish_strategy,
         debug=request.debug,
         headless=request.headless,
+        original=request.original,
+        declaration=request.declaration,
+        repost_source=request.repost_source,
+        prepare_only=request.prepare_only,
     )
     await app.main()
     return account_file
@@ -137,6 +177,10 @@ async def upload_xiaohongshu_note(request: XiaohongshuNoteUploadRequest) -> Path
         publish_strategy=request.publish_strategy,
         debug=request.debug,
         headless=request.headless,
+        original=request.original,
+        declaration=request.declaration,
+        repost_source=request.repost_source,
+        prepare_only=request.prepare_only,
     )
     await app.main()
     return account_file
@@ -155,6 +199,17 @@ async def run(args):
         is_valid = await check_xiaohongshu_account(args.account)
         print("valid" if is_valid else "invalid")
         return 0 if is_valid else 1
+
+    if args.action == "verify":
+        account_file = resolve_account_file("xiaohongshu", args.account)
+        result = await verify_xiaohongshu_note(
+            account_file,
+            title=args.title,
+            note_id=args.note_id,
+            headless=args.headless,
+        )
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0 if result.get("verified") else 1
 
     publish_strategy = (
         XIAOHONGSHU_PUBLISH_STRATEGY_SCHEDULED if args.schedule else XIAOHONGSHU_PUBLISH_STRATEGY_IMMEDIATE
@@ -176,9 +231,16 @@ async def run(args):
             publish_strategy=publish_strategy,
             debug=args.debug,
             headless=args.headless,
+            original=getattr(args, "original", False),
+            declaration=getattr(args, "declaration", "none"),
+            repost_source=getattr(args, "repost_source", ""),
+            prepare_only=getattr(args, "prepare_only", False),
         )
         await upload_xiaohongshu_video(request)
-        print(f"Xiaohongshu video upload submitted: {request.video_file}")
+        if request.prepare_only:
+            print(f"Xiaohongshu video prepared (not published): {request.video_file}")
+        else:
+            print(f"Xiaohongshu video upload submitted: {request.video_file}")
         return 0
 
     if args.action == "upload-note":
@@ -186,19 +248,28 @@ async def run(args):
         if len(parsed_tags) > 10:
             print(f"错误：小红书标签最多 10 个，当前提供了 {len(parsed_tags)} 个: {parsed_tags}", file=sys.stderr)
             return 1
+        note_file = getattr(args, "notef", None)
+        note_text = note_file.read_text(encoding="utf-8").strip() if note_file else args.note
         request = XiaohongshuNoteUploadRequest(
             account_name=args.account,
             image_files=parse_image_files(args.images),
             title=args.title,
-            note=args.note,
+            note=note_text,
             tags=parsed_tags,
             publish_date=args.schedule or 0,
             publish_strategy=publish_strategy,
             debug=args.debug,
             headless=args.headless,
+            original=getattr(args, "original", False),
+            declaration=getattr(args, "declaration", "none"),
+            repost_source=getattr(args, "repost_source", ""),
+            prepare_only=getattr(args, "prepare_only", False),
         )
         await upload_xiaohongshu_note(request)
-        print(f"Xiaohongshu note upload submitted: {len(request.image_files)} images")
+        if request.prepare_only:
+            print(f"Xiaohongshu note prepared (not published): {len(request.image_files)} images")
+        else:
+            print(f"Xiaohongshu note upload submitted: {len(request.image_files)} images")
         return 0
 
     raise RuntimeError(f"Unsupported Xiaohongshu action: {args.action}")

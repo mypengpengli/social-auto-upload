@@ -279,6 +279,104 @@ class XiaohongshuUploaderTests(unittest.TestCase):
         self.assertEqual(app.title, "显式标题")
         self.assertEqual(app.desc, "图文正文")
 
+    def test_validate_base_args_rejects_repost_without_source_or_conflict_with_original(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            cookie_path = Path(tmp_dir) / "account.json"
+            cookie_path.write_text("{}")
+
+            app_missing_source = xhs_main.XiaoHongShuNote(
+                image_paths=["a.png"],
+                note="正文",
+                tags=[],
+                publish_date=0,
+                account_file=str(cookie_path),
+                title="标题",
+                declaration="repost",
+                repost_source="",
+            )
+            app_conflict = xhs_main.XiaoHongShuNote(
+                image_paths=["a.png"],
+                note="正文",
+                tags=[],
+                publish_date=0,
+                account_file=str(cookie_path),
+                title="标题",
+                original=True,
+                declaration="repost",
+                repost_source="媒体A",
+            )
+            with patch(
+                "uploader.xiaohongshu_uploader.main.cookie_auth",
+                new=AsyncMock(return_value=True),
+            ):
+                with self.assertRaises(ValueError):
+                    asyncio.run(app_missing_source.validate_base_args())
+                with self.assertRaises(ValueError):
+                    asyncio.run(app_conflict.validate_base_args())
+
+    def test_check_original_declaration_is_noop_when_disabled(self):
+        app = xhs_main.XiaoHongShuNote(
+            image_paths=["a.png"],
+            note="正文",
+            tags=[],
+            publish_date=0,
+            account_file="account.json",
+            title="标题",
+            original=False,
+            declaration="none",
+        )
+        page = RecordingPage()
+        asyncio.run(app.check_original_declaration(page))
+        self.assertEqual(page.keyboard.actions, [])
+
+    def test_filter_xhs_notes_matches_title_and_id(self):
+        sample = [
+            {"id": "111", "display_title": "昨日AI新内容｜11条更新", "time": "2026-12-06 01:48", "type": "normal", "tab_status": 1},
+            {"id": "222", "display_title": "另一篇笔记", "time": "2026-12-05 10:00", "type": "video", "tab_status": 1},
+        ]
+        by_title = xhs_main.filter_xhs_notes(sample, title="昨日ai新内容")
+        self.assertEqual(len(by_title), 1)
+        self.assertEqual(by_title[0]["id"], "111")
+        by_id = xhs_main.filter_xhs_notes(sample, note_id="222")
+        self.assertEqual(len(by_id), 1)
+        self.assertEqual(by_id[0]["title"], "另一篇笔记")
+
+    def test_cli_parses_xiaohongshu_note_flags_and_verify(self):
+        import sau_cli
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            img = Path(tmp_dir) / "1.png"
+            note_file = Path(tmp_dir) / "note.txt"
+            img.write_bytes(b"png")
+            note_file.write_text("正文内容", encoding="utf-8")
+
+            parser = sau_cli.build_parser()
+            args = parser.parse_args([
+                "xiaohongshu",
+                "upload-note",
+                "--account", "main",
+                "--images", str(img),
+                "--title", "测试标题",
+                "--notef", str(note_file),
+                "--tags", "AI日报,开源大模型",
+                "--original",
+                "--declaration", "none",
+                "--prepare-only",
+            ])
+            self.assertTrue(args.original)
+            self.assertEqual(args.declaration, "none")
+            self.assertTrue(args.prepare_only)
+            self.assertEqual(args.notef, note_file)
+
+            verify_args = parser.parse_args([
+                "xiaohongshu",
+                "verify",
+                "--account", "main",
+                "--title", "昨日AI",
+            ])
+            self.assertEqual(verify_args.action, "verify")
+            self.assertEqual(verify_args.title, "昨日AI")
+
 
 if __name__ == "__main__":
     unittest.main()

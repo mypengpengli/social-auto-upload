@@ -4,8 +4,11 @@ from __future__ import annotations
 import asyncio
 import inspect
 import os
+import re
+import time
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from patchright.async_api import Page
 from patchright.async_api import Playwright
@@ -28,6 +31,22 @@ XHS_LOGIN_BOX_SELECTOR = "div[class*='login-box']"
 XHS_LOGIN_SWITCH_SELECTOR = "img.css-wemwzq"
 XIAOHONGSHU_PUBLISH_STRATEGY_IMMEDIATE = "immediate"
 XIAOHONGSHU_PUBLISH_STRATEGY_SCHEDULED = "scheduled"
+XHS_DECLARATION_TYPES = ("none", "ai", "fiction", "ad", "self-shot", "repost")
+XHS_DECLARATION_LABELS = {
+    "ai": "笔记含AI合成内容",
+    "fiction": "虚构演绎，仅供娱乐",
+    "ad": "内容包含营销广告",
+    "self-shot": "自主拍摄",
+    "repost": "来源转载",
+}
+XHS_NOTE_MANAGER_URL_PATH = "/new/note-manager"
+XHS_NOTE_POSTED_API_FRAGMENT = "/api/galaxy/v2/creator/note/user/posted"
+
+
+async def _launch_xhs_browser(playwright: Playwright, *, headless: bool):
+    if LOCAL_CHROME_PATH:
+        return await playwright.chromium.launch(headless=headless, executable_path=LOCAL_CHROME_PATH)
+    return await playwright.chromium.launch(headless=headless, channel="chromium")
 
 
 def _build_xhs_creator_url(path: str) -> str:
@@ -314,6 +333,10 @@ class XiaoHongShuBaseUploader(BaseVideoUploader):
         publish_strategy: str = XIAOHONGSHU_PUBLISH_STRATEGY_IMMEDIATE,
         debug: bool = DEBUG_MODE,
         headless: bool = LOCAL_CHROME_HEADLESS,
+        original: bool = False,
+        declaration: str = "none",
+        repost_source: str = "",
+        prepare_only: bool = False,
     ):
         self.publish_date = publish_date
         self.account_file = str(account_file)
@@ -322,6 +345,10 @@ class XiaoHongShuBaseUploader(BaseVideoUploader):
         self.date_format = "%Y年%m月%d日 %H:%M"
         self.local_executable_path = LOCAL_CHROME_PATH
         self.headless = headless
+        self.original = bool(original)
+        self.declaration = (declaration or "none").strip()
+        self.repost_source = (repost_source or "").strip()
+        self.prepare_only = bool(prepare_only)
 
     async def validate_base_args(self):
         if not os.path.exists(self.account_file):
@@ -334,6 +361,13 @@ class XiaoHongShuBaseUploader(BaseVideoUploader):
             XIAOHONGSHU_PUBLISH_STRATEGY_SCHEDULED,
         }:
             raise ValueError(f"不支持的发布策略: {self.publish_strategy}")
+
+        if self.declaration not in XHS_DECLARATION_TYPES:
+            raise ValueError(f"不支持的内容类型声明: {self.declaration!r}，可选: {', '.join(XHS_DECLARATION_TYPES)}")
+        if self.declaration == "repost" and not self.repost_source:
+            raise ValueError("选择 --declaration repost 时必须同时提供 --repost-source")
+        if self.original and self.declaration == "repost":
+            raise ValueError("原创声明（--original）与来源转载（--declaration repost）不能同时开启")
 
         if self.publish_strategy == XIAOHONGSHU_PUBLISH_STRATEGY_SCHEDULED:
             self.publish_date = self.validate_publish_date(self.publish_date)
@@ -466,59 +500,183 @@ class XiaoHongShuBaseUploader(BaseVideoUploader):
         await self.fill_desc(page)
         await self.fill_tags(page)
 
-    async def check_original_declaration(self, page: Page) -> None:
-        """设置「来源转载」声明，填写转载来源。
+    async def set_original_declaration(self, page: Page) -> None:
+        """开启小红书「原创声明」开关并自动勾选协议、点击「声明原创」。"""
+        if not self.original:
+            return
 
-        流程（对应 codegen 录制）：
-          点「添加内容类型声明」→ 点包含「来源转载」的 div
-          → 填 placeholder「请输入媒体名称」→ 点 button「确认」。
-        容错：任一步失败记 warning 跳过、继续发布，不中断。
-        """
-        source = getattr(self, "repost_source", "") or ""
-        try:
-            # 1. 点「添加内容类型声明」
+        wrapper = page.locator(".original-wrapper").first
+        await wrapper.wait_for(state="visible", timeout=10000)
+        await wrapper.scroll_into_view_if_needed()
+
+        if await wrapper.locator(".d-switch-simulator.checked").count():
+            xiaohongshu_logger.info(_msg("🧾", "原创声明已处于开启状态"))
+            return
+
+        switch = wrapper.locator(".d-switch").first
+        if not await switch.count():
+            switch = wrapper.locator("input[type='checkbox']").first
+        await switch.click(force=True)
+
+        modal = page.locator(".originalContainer").first
+        await modal.wait_for(state="visible", timeout=8000)
+
+        # 精确点击复选框方块，避免点中中间的《原创声明须知》链接导致打开协议页。
+        checkbox_sim = modal.locator(".d-checkbox-simulator").first
+        if await checkbox_sim.count():
+            cls = await checkbox_sim.get_attribute("class") or ""
+            if "unchecked" in cls or "checked" not in cls:
+                await checkbox_sim.click(force=True)
+        else:
+            await modal.locator("input[type='checkbox']").first.check(force=True)
+
+        confirm_btn = modal.locator("button").filter(has_text=re.compile(r"^声明原创$")).first
+        if not await confirm_btn.count():
+            confirm_btn = page.get_by_role("button", name="声明原创").first
+        await confirm_btn.wait_for(state="visible", timeout=6000)
+
+        deadline = time.monotonic() + 8.0
+        while time.monotonic() < deadline:
+            cls = await confirm_btn.get_attribute("class") or ""
+            if "disabled" not in cls.split() and not await confirm_btn.is_disabled():
+                break
+            await asyncio.sleep(0.25)
+
+        await confirm_btn.click()
+        await modal.wait_for(state="hidden", timeout=10000)
+        if not await wrapper.locator(".d-switch-simulator.checked").count():
+            raise RuntimeError("点击「声明原创」后开关仍未开启，请检查小红书账号是否满足原创声明条件")
+        xiaohongshu_logger.success(_msg("🧾", "原创声明已自动开启并确认"))
+
+    async def set_content_declaration(self, page: Page) -> None:
+        """按 --declaration 自主设置「添加内容类型声明」；默认为 none 时不操作。"""
+        if self.declaration == "none":
+            return
+
+        label = XHS_DECLARATION_LABELS[self.declaration]
+        trigger = page.locator(".declaration-control").first
+        if not await trigger.count():
             trigger = page.get_by_text("添加内容类型声明", exact=False).first
-            try:
-                await trigger.scroll_into_view_if_needed(timeout=5000)
-            except Exception:
-                pass
-            await trigger.click(force=True)
-            await page.wait_for_timeout(1500)
+        await trigger.scroll_into_view_if_needed()
+        await trigger.click(force=True)
+        await page.wait_for_timeout(1000)
 
-            # 2. 选「来源转载」选项
-            import re as _re
-            repost_option = page.locator("#publish-container div").filter(
-                has_text=_re.compile(r"^来源转载$")
-            ).last
-            if await repost_option.count():
-                await repost_option.click(force=True)
+        if self.declaration in ("self-shot", "repost"):
+            parent_item = page.locator(".d-dropdown .d-option").filter(has_text=re.compile(r"^内容来源声明$")).last
+            if await parent_item.count():
+                try:
+                    await parent_item.hover()
+                except Exception:
+                    pass
+                await parent_item.click(force=True)
             else:
-                await _js_click_by_text(page, "来源转载")
-            await page.wait_for_timeout(1500)
+                await _js_click_by_text(page, "内容来源声明")
+            await page.wait_for_timeout(800)
 
-            # 3. 填写媒体名称
+        option = page.locator(".d-dropdown .d-option").filter(has_text=re.compile(rf"^{re.escape(label)}$")).last
+        if await option.count():
+            await option.click(force=True)
+        else:
+            clicked = await _js_click_by_text(page, label)
+            if not clicked:
+                raise RuntimeError(f"未在内容类型声明下拉菜单中找到选项: {label}")
+        await page.wait_for_timeout(1000)
+
+        if self.declaration == "repost":
             source_input = page.get_by_placeholder("请输入媒体名称").first
             await source_input.wait_for(state="visible", timeout=8000)
             await source_input.click()
-            await source_input.fill(source)
-            await page.wait_for_timeout(500)
-
-            # 4. 点「确认」按钮
+            await source_input.fill(self.repost_source)
+            await page.wait_for_timeout(400)
             confirm = page.get_by_role("button", name="确认").first
             try:
                 await confirm.wait_for(state="visible", timeout=5000)
                 await confirm.click()
             except Exception:
                 await _js_click_by_text(page, "确认")
+            await page.wait_for_timeout(800)
+            xiaohongshu_logger.success(_msg("🧾", f"内容类型声明已设置：来源转载（{self.repost_source}）"))
+        else:
+            xiaohongshu_logger.success(_msg("🧾", f"内容类型声明已设置：{label}"))
 
-            await page.wait_for_timeout(1000)
-            xiaohongshu_logger.success(_msg("🧾", f"来源转载已声明（来源：{source}）"))
-        except Exception as exc:
-            xiaohongshu_logger.warning(_msg("⚠️", f"设置来源转载失败，跳过继续发布: {exc}"))
+    async def check_original_declaration(self, page: Page) -> None:
+        """统一执行原创声明与内容类型声明（均显式受参数控制，不再硬编码填空白转载来源）。"""
+        await self.set_original_declaration(page)
+        await self.set_content_declaration(page)
+
+    async def _find_publish_button(self, page: Page, target_label: str):
+        """优先命中 2026 版 <xhs-publish-btn> 阴影 DOM 内的提交按钮，避免被页面末尾隐藏按钮干扰。"""
+        candidates = [
+            page.locator(f'xhs-publish-btn >> button:has-text("{target_label}")').first,
+            page.locator("xhs-publish-btn >> button").filter(has_text=re.compile(rf"^{re.escape(target_label)}$")).first,
+            page.locator("button:visible").filter(has_text=re.compile(rf"^{re.escape(target_label)}$")).last,
+            page.locator(f'button:has-text("{target_label}"):visible').last,
+        ]
+        for candidate in candidates:
+            if await candidate.count():
+                try:
+                    if await candidate.is_visible():
+                        return candidate
+                except Exception:
+                    continue
+        return None
+
+    async def _submit_publish(self, page: Page, *, kind_label: str, timeout: int = 45) -> str:
+        """点击真实发布按钮并有界等待成功跳转，避免无上限死循环或命中隐藏按钮。"""
+        target_label = "定时发布" if self.publish_strategy == XIAOHONGSHU_PUBLISH_STRATEGY_SCHEDULED else "发布"
+        deadline = time.monotonic() + timeout
+        clicks = 0
+
+        while time.monotonic() < deadline:
+            if "/publish/success" in page.url:
+                xiaohongshu_logger.success(_msg("🥳", f"{kind_label}发布成功，小人开心收工"))
+                return page.url
+
+            if clicks < 3:
+                host = page.locator("xhs-publish-btn").first
+                if await host.count():
+                    submit_disabled = await host.get_attribute("submit-disabled")
+                    if submit_disabled == "true":
+                        counter_hint = await page.evaluate(
+                            """() => {
+                                const bodyLen = (document.querySelector('.tiptap.ProseMirror')?.innerText || '').length;
+                                const titleLen = (document.querySelector('input[placeholder*="填写标题"]')?.value || '').length;
+                                return `title_len=${titleLen}, editor_len=${bodyLen}`;
+                            }"""
+                        )
+                        raise RuntimeError(f"小红书「{target_label}」按钮处于禁用状态（{counter_hint}），请检查标题/正文长度或必填项")
+
+                btn = await self._find_publish_button(page, target_label)
+                if btn is not None and not await btn.is_disabled():
+                    await btn.click()
+                    clicks += 1
+                    xiaohongshu_logger.info(_msg("🏃", f"已点击「{target_label}」（第 {clicks} 次），等待平台确认"))
+                else:
+                    xiaohongshu_logger.debug(_msg("🧍", f"暂未找到可点击的「{target_label}」按钮，继续等待"))
+
             try:
-                await page.keyboard.press("Escape")
+                await page.wait_for_url(XHS_PUBLISH_SUCCESS_URL_PATTERN, timeout=8000)
+                xiaohongshu_logger.success(_msg("🥳", f"{kind_label}发布成功，小人开心收工"))
+                return page.url
             except Exception:
-                pass
+                if "/publish/success" in page.url:
+                    xiaohongshu_logger.success(_msg("🥳", f"{kind_label}发布成功，小人开心收工"))
+                    return page.url
+                toast = page.locator(".d-toast, .toast, [class*='toast']").filter(has_text=re.compile(r"发布成功|定时发布成功")).first
+                if await toast.count():
+                    try:
+                        if await toast.is_visible():
+                            xiaohongshu_logger.success(_msg("🥳", f"检测到「发布成功」提示，{kind_label}已提交"))
+                            await asyncio.sleep(1.5)
+                            return page.url
+                    except Exception:
+                        pass
+                await asyncio.sleep(1.0)
+
+        raise TimeoutError(
+            f"等待小红书{kind_label}发布确认超时（当前 URL: {page.url}）。"
+            "请先执行 `sau xiaohongshu verify` 核对后台笔记管理，切勿盲目重发。"
+        )
 
 
 class XiaoHongShuVideo(XiaoHongShuBaseUploader):
@@ -534,6 +692,10 @@ class XiaoHongShuVideo(XiaoHongShuBaseUploader):
         publish_strategy: str = XIAOHONGSHU_PUBLISH_STRATEGY_IMMEDIATE,
         debug: bool = DEBUG_MODE,
         headless: bool = LOCAL_CHROME_HEADLESS,
+        original: bool = False,
+        declaration: str = "none",
+        repost_source: str = "",
+        prepare_only: bool = False,
     ):
         super().__init__(
             publish_date=publish_date,
@@ -541,6 +703,10 @@ class XiaoHongShuVideo(XiaoHongShuBaseUploader):
             publish_strategy=publish_strategy,
             debug=debug,
             headless=headless,
+            original=original,
+            declaration=declaration,
+            repost_source=repost_source,
+            prepare_only=prepare_only,
         )
         self.title = title
         self.file_path = file_path
@@ -680,29 +846,17 @@ class XiaoHongShuVideo(XiaoHongShuBaseUploader):
         if self.publish_strategy == XIAOHONGSHU_PUBLISH_STRATEGY_SCHEDULED and self.publish_date != 0:
             await self.set_schedule_time_xiaohongshu(page, self.publish_date)
 
-        while True:
-            try:
-                if self.publish_strategy == XIAOHONGSHU_PUBLISH_STRATEGY_SCHEDULED:
-                    await page.locator('button:has-text("定时发布")').click()
-                else:
-                    await page.locator('button:has-text("发布")').click()
-                await page.wait_for_url(
-                    XHS_PUBLISH_SUCCESS_URL_PATTERN,
-                    timeout=3000
-                )
-                xiaohongshu_logger.success(_msg("🥳", "视频发布成功，小人开心收工"))
-                break
-            except Exception:
-                xiaohongshu_logger.info(_msg("🏃", "小人正在冲刺发布视频"))
-                if self.debug:
-                    await page.screenshot(full_page=True)
-                await asyncio.sleep(0.5)
+        if self.prepare_only:
+            xiaohongshu_logger.success(_msg("🧪", "prepare-only 模式完成：视频与表单已填写，未点击发布"))
+            return
+
+        await self._submit_publish(page, kind_label="视频")
 
     async def upload(self, playwright: Playwright) -> None:
         xiaohongshu_logger.info(_msg("🧍", "小人先检查 cookie、视频文件、封面和发布时间"))
         await self.validate_upload_args()
         xiaohongshu_logger.info(_msg("🥳", "上传前检查通过"))
-        browser = await playwright.chromium.launch(headless=self.headless, channel="chromium")
+        browser = await _launch_xhs_browser(playwright, headless=self.headless)
         context = await browser.new_context(
             permissions=["geolocation"],
             storage_state=self.account_file,
@@ -739,6 +893,10 @@ class XiaoHongShuNote(XiaoHongShuBaseUploader):
         publish_strategy: str = XIAOHONGSHU_PUBLISH_STRATEGY_IMMEDIATE,
         debug: bool = DEBUG_MODE,
         headless: bool = LOCAL_CHROME_HEADLESS,
+        original: bool = False,
+        declaration: str = "none",
+        repost_source: str = "",
+        prepare_only: bool = False,
     ):
         super().__init__(
             publish_date=publish_date,
@@ -746,6 +904,10 @@ class XiaoHongShuNote(XiaoHongShuBaseUploader):
             publish_strategy=publish_strategy,
             debug=debug,
             headless=headless,
+            original=original,
+            declaration=declaration,
+            repost_source=repost_source,
+            prepare_only=prepare_only,
         )
         self.image_paths = image_paths
         self.note = note or ""
@@ -777,23 +939,52 @@ class XiaoHongShuNote(XiaoHongShuBaseUploader):
         await page.goto(publish_url)
         await page.wait_for_url(publish_url)
 
-        upload_input = page.locator('input[type="file"][accept*="image"]').first
-        if not await upload_input.count():
-            upload_input = page.locator("div[class^='upload-content'] input[class='upload-input']").first
+        upload_input = None
+        for selector in (
+            "input.upload-input[type='file']",
+            "div[class^='upload-content'] input[class='upload-input']",
+            'input[type="file"][accept*=".png"]',
+            'input[type="file"][accept*="image"]',
+            'input[type="file"]',
+        ):
+            candidate = page.locator(selector).first
+            if await candidate.count():
+                upload_input = candidate
+                break
+        if upload_input is None:
+            upload_input = page.locator("input.upload-input[type='file']").first
 
         await upload_input.wait_for(state="attached", timeout=30000)
         xiaohongshu_logger.info(_msg("📤", "小人正在上传图片"))
         await upload_input.set_input_files(self.image_paths)
 
-        while True:
+        title_deadline = time.monotonic() + 60.0
+        while time.monotonic() < title_deadline:
             try:
                 title_container = page.locator('input[placeholder*="填写标题"]').first
                 await title_container.wait_for(state="visible", timeout=3000)
-                xiaohongshu_logger.success(_msg("🥳", "图文素材已经传完，可以开始填写内容了"))
                 break
             except Exception:
                 xiaohongshu_logger.debug(_msg("🧍", "图文素材还在上传，小人继续等一会"))
                 await asyncio.sleep(1)
+        else:
+            raise TimeoutError("等待小红书图文编辑表单出现超时")
+
+        # 等全部 N 张图片预览加载完成，避免首图刚出就点发布导致后图丢失。
+        expected_images = len(self.image_paths)
+        img_deadline = time.monotonic() + 60.0
+        while time.monotonic() < img_deadline:
+            loaded_count = await page.evaluate(
+                """() => [...document.querySelectorAll('.img-container img.preview, img.preview')].filter(
+                    img => img.complete && img.naturalWidth > 0
+                ).length"""
+            )
+            if loaded_count >= expected_images:
+                xiaohongshu_logger.success(_msg("🥳", f"全部 {loaded_count}/{expected_images} 张图文素材已就绪"))
+                break
+            await asyncio.sleep(1)
+        else:
+            xiaohongshu_logger.warning(_msg("⚠️", f"等待 {expected_images} 张图片预览超时，继续后续填写"))
 
         xiaohongshu_logger.info(_msg("✍️", "小人开始填标题、描述和话题"))
         await self.fill_meta(page)
@@ -803,29 +994,17 @@ class XiaoHongShuNote(XiaoHongShuBaseUploader):
         if self.publish_strategy == XIAOHONGSHU_PUBLISH_STRATEGY_SCHEDULED and self.publish_date != 0:
             await self.set_schedule_time_xiaohongshu(page, self.publish_date)
 
-        while True:
-            try:
-                if self.publish_strategy == XIAOHONGSHU_PUBLISH_STRATEGY_SCHEDULED:
-                    await page.locator('button:has-text("定时发布")').click()
-                else:
-                    await page.locator('button:has-text("发布")').click()
-                await page.wait_for_url(
-                    XHS_PUBLISH_SUCCESS_URL_PATTERN,
-                    timeout=3000
-                )
-                xiaohongshu_logger.success(_msg("🥳", "图文发布成功，小人开心收工"))
-                break
-            except Exception:
-                xiaohongshu_logger.info(_msg("🏃", "小人正在冲刺发布图文"))
-                if self.debug:
-                    await page.screenshot(full_page=True)
-                await asyncio.sleep(0.5)
+        if self.prepare_only:
+            xiaohongshu_logger.success(_msg("🧪", "prepare-only 模式完成：图片、标题、正文、话题与声明已填写，未点击发布"))
+            return
+
+        await self._submit_publish(page, kind_label="图文")
 
     async def upload(self, playwright: Playwright) -> None:
         xiaohongshu_logger.info(_msg("🧍", "小人先检查 cookie、图片和发布时间"))
         await self.validate_upload_args()
         xiaohongshu_logger.info(_msg("🥳", "图文上传前检查通过"))
-        browser = await playwright.chromium.launch(headless=self.headless, channel="chromium")
+        browser = await _launch_xhs_browser(playwright, headless=self.headless)
         context = await browser.new_context(
             permissions=["geolocation"],
             storage_state=self.account_file,
@@ -847,3 +1026,115 @@ class XiaoHongShuNote(XiaoHongShuBaseUploader):
 
     async def main(self):
         await self.xiaohongshu_upload_note()
+
+
+def _summarize_xhs_note(item: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": str(item.get("id") or ""),
+        "title": str(item.get("display_title") or item.get("title") or "").strip(),
+        "time": str(item.get("time") or "").strip(),
+        "type": str(item.get("type") or "").strip(),
+        "tab_status": item.get("tab_status"),
+        "permission_code": item.get("permission_code"),
+        "permission_msg": str(item.get("permission_msg") or "").strip(),
+    }
+
+
+def filter_xhs_notes(
+    notes: list[dict[str, Any]],
+    *,
+    title: str | None = None,
+    note_id: str | None = None,
+) -> list[dict[str, Any]]:
+    needle_title = (title or "").strip().lower()
+    needle_id = (note_id or "").strip()
+    matches: list[dict[str, Any]] = []
+    for raw in notes:
+        if not isinstance(raw, dict):
+            continue
+        summary = _summarize_xhs_note(raw)
+        id_ok = (not needle_id) or (summary["id"] == needle_id)
+        title_ok = (not needle_title) or (needle_title in summary["title"].lower())
+        if id_ok and title_ok:
+            matches.append(summary)
+    return matches
+
+
+async def verify_xiaohongshu_note(
+    account_file,
+    *,
+    title: str | None = None,
+    note_id: str | None = None,
+    headless: bool = True,
+) -> dict[str, Any]:
+    """只读访问小红书创作服务平台「笔记管理」，核验作品是否已进入后台列表（含审核中/已发布）。"""
+    account_path = Path(account_file)
+    if not account_path.is_file():
+        raise RuntimeError(f"cookie文件不存在，请先完成小红书登录: {account_path}")
+
+    captured_notes: list[dict[str, Any]] = []
+    api_total: int | None = None
+
+    async with async_playwright() as playwright:
+        browser = await _launch_xhs_browser(playwright, headless=headless)
+        try:
+            context = await browser.new_context(storage_state=str(account_path))
+            context = await set_init_script(context)
+            page = await context.new_page()
+
+            async def _on_response(response):
+                nonlocal api_total
+                if XHS_NOTE_POSTED_API_FRAGMENT not in response.url:
+                    return
+                try:
+                    payload = await response.json()
+                    data = payload.get("data") if isinstance(payload, dict) else None
+                    if isinstance(data, dict) and isinstance(data.get("notes"), list):
+                        captured_notes.extend(data["notes"])
+                        if isinstance(data.get("total"), int):
+                            api_total = data["total"]
+                except Exception:
+                    pass
+
+            page.on("response", _on_response)
+            await page.goto(
+                _build_xhs_creator_url(XHS_NOTE_MANAGER_URL_PATH),
+                wait_until="domcontentloaded",
+                timeout=45000,
+            )
+
+            deadline = time.monotonic() + 15.0
+            while time.monotonic() < deadline:
+                if page.url.startswith(_build_xhs_creator_url("/login")):
+                    raise RuntimeError(f"小红书登录态已失效，请重新登录: {account_path}")
+                if captured_notes:
+                    break
+                await asyncio.sleep(0.5)
+
+            account_name = await page.evaluate(
+                """() => {
+                    const el = document.querySelector('.user-info, .name-box, .creator-name');
+                    return el ? (el.innerText || '').trim().split('\\n')[0] : '';
+                }"""
+            )
+            # 若首页全部列表超过第 1 页且未命中，可继续向下滚动一次加载下一页（只读）。
+            matches = filter_xhs_notes(captured_notes, title=title, note_id=note_id)
+            if (title or note_id) and not matches and captured_notes:
+                await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+                await page.wait_for_timeout(2500)
+                matches = filter_xhs_notes(captured_notes, title=title, note_id=note_id)
+
+            has_query = bool((title or "").strip() or (note_id or "").strip())
+            return {
+                "success": True,
+                "verified": bool(matches) if has_query else bool(captured_notes),
+                "platform": "xiaohongshu",
+                "account_name": account_name,
+                "checked_count": len(captured_notes),
+                "total_notes": api_total,
+                "matched_count": len(matches),
+                "query": {"title": title, "note_id": note_id},
+                "matches": matches[:20],
+            }
+        finally:
+            await browser.close()

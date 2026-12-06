@@ -66,9 +66,13 @@ sau xiaohongshu upload-note \
   --account <account> \
   --images <image-1> [image-2 ...] \
   --title "<title>" \
-  [--note "<content>"] \
+  [--note "<content>" | --notef <note.txt>] \
   [--tags tag1,tag2] \
+  [--original] \
+  [--declaration none|ai|fiction|ad|self-shot|repost] \
+  [--repost-source "<media-name>"] \
   [--schedule "YYYY-MM-DD HH:MM"] \
+  [--prepare-only] \
   [--debug] \
   [--headless | --headed]
 ```
@@ -76,14 +80,28 @@ sau xiaohongshu upload-note \
 - 必填参数:
   - `--account`
   - `--images`
-  - `--title`
+  - `--title`（最多 20 字）
 - 可选参数:
-  - `--note`
-  - `--tags`
-  - `--schedule`
-  - `--debug`
-  - `--headless`
-  - `--headed`
+  - `--note` / `--notef`（`--note-file`）：内联正文或 UTF-8 文本文件
+  - `--tags`：逗号分隔，最多 10 个
+  - `--original`：自动开启「原创声明」并勾选《原创声明须知》确认
+  - `--declaration`：`none` / `ai` / `fiction` / `ad` / `self-shot` / `repost`（默认 `none`）
+  - `--repost-source`：当 `--declaration repost` 时必填的媒体名称
+  - `--schedule`：定时发布时间
+  - `--prepare-only`：仅上传并填写表单，不点击发布
+  - `--debug`、`--headless`、`--headed`
+
+### 后台核验（只读）
+
+```bash
+sau xiaohongshu verify \
+  --account <account> \
+  [--title "<title-keyword>"] \
+  [--note-id <note-id>] \
+  [--headless | --headed]
+```
+
+- 只读查询创作者后台「笔记管理」（含已发布/审核中），输出 JSON；命中返回退出码 `0`，未命中返回 `1`。
 
 ## 发布策略
 

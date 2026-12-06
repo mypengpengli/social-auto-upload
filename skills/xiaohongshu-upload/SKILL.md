@@ -20,15 +20,20 @@ summary: 使用 sau 登录小红书并发布视频或图文。
 
 | 功能 | 命令入口 | 说明 |
 | --- | --- | --- |
-| 小红书登录 | `sau xiaohongshu login --account <name>` | 生成或刷新指定账号的 cookie |
+| 小红书登录 | `sau xiaohongshu login --account <name>` | 生成或刷新指定账号的 cookie（支持 `--headed` / `--headless`） |
 | cookie 校验 | `sau xiaohongshu check --account <name>` | 检查指定账号 cookie 是否有效 |
-| 视频上传 | `sau xiaohongshu upload-video ...` | 上传并发布小红书视频 |
-| 图文上传 | `sau xiaohongshu upload-note ...` | 上传并发布小红书图文 |
+| 视频上传 | `sau xiaohongshu upload-video ...` | 上传并发布小红书视频（支持 `--original`、`--declaration`、`--prepare-only`） |
+| 图文上传 | `sau xiaohongshu upload-note ...` | 上传并发布小红书多图图文（支持 `--notef`、`--original`、`--declaration`、`--prepare-only`） |
+| 后台核验 | `sau xiaohongshu verify --account <name> [--title "<关键词>"]` | 只读查询「笔记管理」，核验作品是否进入已发布/审核中列表 |
 
-元数据约定：
+元数据与 AI 自主填表约定：
 
 - 视频使用 `title + desc + tags`
-- 图文使用 `title + note + tags`
+- 图文使用 `title + note（或 --notef 文件）+ tags`（标题 ≤ 20 字，标签 ≤ 10 个）
+- **声明选项由 AI 自主判断填写，不留给用户手动点击**：
+  - 原创总结/原创图文卡片：传 `--original`（程序自动打开「原创声明」开关、勾选《原创声明须知》并点击「声明原创」）。
+  - 内容类型声明（`--declaration`）：按内容性质自主选择 `none`（默认不填）、`ai`（笔记含AI合成内容）、`fiction`（虚构演绎）、`ad`（营销广告）、`self-shot`（自主拍摄）、`repost`（来源转载，需同时传 `--repost-source "<媒体名>"`）；`--original` 与 `--declaration repost` 互斥。
+  - 若某账号首次发布不确定是否要开原创/定时，先询问用户一次并沿用约定；超时或状态不明时必须先运行 `sau xiaohongshu verify` 核验后台，**严禁盲目重发**。
 
 ## 默认工作流
 
