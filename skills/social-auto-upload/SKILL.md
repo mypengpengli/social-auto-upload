@@ -23,6 +23,7 @@ summary: 按用户指定的平台和内容类型选择发布流程。
 | 视频号 | `tencent-upload` | `tencent` |
 | 百家号 | `baijiahao-upload` | `baijiahao` |
 | 今日头条 | `toutiao-upload` | `toutiao` |
+| 企鹅号 | `qiehao-upload` | `qiehao` |
 | 大鱼号 | `dayu-upload` | `dayu` |
 | 支付宝生活号 | `alipay-upload` | `alipay` |
 | 微博 | `weibo-upload` | `weibo` |

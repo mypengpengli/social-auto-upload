@@ -78,3 +78,25 @@ sau dayu upload-article \
 # 3. 只读核验原作品状态（按结果文件或 content_id 查询）
 sau dayu verify --account main --result <result_file.json> --timeout 60 --headless
 ```
+
+## 企鹅号发布与核验命令（已真机验证，全自动纯无头运行）
+
+```bash
+# 1. 检查登录态（纯无头，自动回写轮转后的 omtoken）
+sau qiehao check --account main
+
+# 2. 发布图文文章（纯无头，自动填写标题、Markdown 正文与插图、单图封面、分类、标签与自主声明，并自动确认「AI生成声明」素材弹窗）
+sau qiehao upload-article \
+  --account main \
+  --title "昨日AI圈11大新动态：阿里开源低价新模型，英伟达视频显存降近8倍" \
+  --content-file 2026-12-05_feed_昨日AI相关新内容.md \
+  --theme plain \
+  --cover 2026-12-05_feed_cover.png \
+  --category 科技 \
+  --tags "AI日报,开源大模型,科技资讯,人工智能" \
+  --declaration ai-assist \
+  --headless
+
+# 3. 后台只读核验（纯无头）
+sau qiehao verify --account main --title "昨日AI圈11大新动态" --type article
+```
