@@ -1,6 +1,6 @@
 ---
 name: ai-daily-roundup
-description: 从 jiazhuangai.com 拉取昨日（北京时间）全部 AI 中文文章，按目标平台独立提示词（微信公众号、小红书图文、知乎、头条/百家号/大鱼号、雪球）生成「昨日 AI 相关新内容」成稿与适配封面/卡片图，并衔接 sau CLI 发布。适用于日更定时任务、跨机器迁移或移交给其他 Agent 接手执行。
+description: 从 jiazhuangai.com 拉取昨日（北京时间）全部 AI 中文文章，按目标平台独立提示词（微信公众号、小红书图文、抖音图文、快手图文、百家号、今日头条、大鱼号）生成「昨日 AI 相关新内容」成稿与适配封面/卡片图，并衔接 sau CLI 发布。适用于日更定时任务、跨机器迁移或移交给其他 Agent 接手执行。
 license: MIT-0
 slug: social-auto-upload-ai-daily-roundup
 displayName: AI 日报多平台写作与分发

@@ -56,3 +56,25 @@ DISPLAY=:10.0 XAUTHORITY=/home/agentdesk/.Xauthority sau toutiao upload-article 
 # 3. 后台只读核验（无头）
 sau toutiao verify --account main --title "昨日AI圈11大动态" --type article
 ```
+
+## 大鱼号发布与核验命令（已真机验证，全自动纯无头运行）
+
+> **大鱼号 Markdown 格式白名单提醒（实机踩坑）**：`sau dayu upload-article` 发前严格校验 HTML 标签白名单，**不允许行内反引号代码（`code`）与斜体（`em`）**。写大鱼号稿件时，英文参数名/协议名请直接写纯文本或中文引号，文末来源注明用引用块 `> 注：...`（不要用 `*注：...*`）；`--theme plain` 可保留大鱼号原生竖线二级标题，且自动通过 `text_sha256` / `structure_sha256` 无损校验。
+
+```bash
+# 1. 检查登录态与主体绑定（无头）
+sau dayu check --account main
+
+# 2. 发布图文文章（纯无头，--cover-indices 1 取正文第 1 张 16:9 封面图，AI 自主选「AI生成」来源）
+sau dayu upload-article \
+  --account main \
+  --title "昨日AI圈11大新动态：阿里开源低价新模型，英伟达视频显存降近8倍" \
+  --content-file 2026-12-05_dayu_昨日AI相关新内容.md \
+  --theme plain \
+  --source AI生成 \
+  --cover-indices 1 \
+  --headless
+
+# 3. 只读核验原作品状态（按结果文件或 content_id 查询）
+sau dayu verify --account main --result <result_file.json> --timeout 60 --headless
+```

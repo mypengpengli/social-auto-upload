@@ -44,11 +44,14 @@
    - **修复 2026 快手图文编辑器与无限发布死循环（[main.py](./uploader/ks_uploader/main.py)）**：实测快手图文无独立标题框、仅有一个 500 字上限的 `#work-description-edit` 作品描述区；本 Fork 补齐 `--notef` UTF-8 多段正文文件读取、`--title` 可选兜底、500 字与 31 张图发前校验、`N/31` 全图上传完成等待、`_button-primary` 发布按钮精准定位与 45 秒有界提交等待（同时过滤 `publishInfo/snapshot/save` 防止提前退出），彻底消除原版 `while True:` 死循环与重复提交风险，并去掉单次上传中的冗余二次 `cookie_auth`、将扫码等待超时延长至 10 分钟。
    - **补齐 4 项「作者声明」、查看权限与 `--prepare-only`**：新增 `--declaration {ai,entertainment,personal,network,none}`（自动失焦编辑器、居中滚动并展开 Ant Design 下拉勾选 `内容为AI生成` 等官方声明）、`--visibility {public,friends,private}` 与 `--prepare-only` 预填检查。
    - **新增只读后台核验 `sau kuaishou verify`**：只读打开快手创作者平台「作品管理」拦截官方签名接口 `/rest/cp/works/v2/video/pc/photo/list` 与 `/rest/cp/creator/pc/home/infoV2`，准确解析 `workId`、`showAtlasIcon`（`note`/`video`）、`publishStatus=4`（`已发布`）与封面/发布时间并输出结构化 JSON；新增 [test_kuaishou_note.py](./tests/test_kuaishou_note.py)（8 项单测）。
-7. **内置可跨机器迁移的多平台日更写作 Skill（`skills/ai-daily-roundup`）**
-   - 采用「**1 次素材抓取 + 统一反幻觉事实层 + 分平台独立写作提示词 + 高密度连续编号卡片渲染 + 3 天自动滚动清理**」架构，覆盖全部 6 个已真机验证平台：微信公众号（2.35:1）、小红书 / 抖音 / 快手 3:4 高密度轮播套图（`--cards-json`）、百家号（4:3 封面）与今日头条（16:9 封面）；内置「AI 自主判断填写所有声明字段，仅在不确定或平台强制风控时打扰人类」原则，以及 `fetch_daily.py --keep-days 3` / `cleanup_old.py` 自动滚动清理过期 `.json`/`.md`/图片产物，零硬编码路径，克隆仓库即可移交给任意 Agent 执行定时日更。
-8. **修复上游测试套件失败项，全仓库核心单测 100% 通过**
+7. **大鱼号图文（`sau dayu upload-article` + `verify`）已通过真机登录主体绑定 → `--prepare-only` → 纯无头公开发表 → `sau dayu verify` 全链路验证**
+   - 验证了 `sau dayu login` 主体 `wmid` 绑定、`check`、`upload-article`（Markdown `--theme plain`、UEditor 正文图原位插入、`text_sha256`/`structure_sha256` 无损校验、`--cover-indices 1` 单封面选取、`--source AI生成`）以及 `sau dayu verify --result` 后台只读查询全流程。
+   - 在 [feed-articles.md](./skills/ai-daily-roundup/references/platforms/feed-articles.md) 中补充大鱼号 Markdown 白名单规范（避免 `code`/`em` 标签触发发前拦截）与已验证纯无头命令。
+8. **内置可跨机器迁移的多平台日更写作 Skill（`skills/ai-daily-roundup`）**
+   - 采用「**1 次素材抓取 + 统一反幻觉事实层 + 分平台独立写作提示词 + 高密度连续编号卡片渲染 + 3 天自动滚动清理**」架构，覆盖全部 7 个已真机验证平台：微信公众号（2.35:1）、小红书 / 抖音 / 快手 3:4 高密度轮播套图（`--cards-json`）、百家号（4:3 封面）、今日头条（16:9 封面）与大鱼号（UC/夸克生态，16:9 封面）；内置「AI 自主判断填写所有声明字段，仅在不确定或平台强制风控时打扰人类」原则，以及 `fetch_daily.py --keep-days 3` / `cleanup_old.py` 自动滚动清理过期 `.json`/`.md`/图片产物，零硬编码路径，克隆仓库即可移交给任意 Agent 执行定时日更。
+9. **修复上游测试套件失败项，全仓库核心单测 100% 通过**
    - 修正 [test_xiaohongshu_uploader.py](./tests/test_xiaohongshu_uploader.py) 中与上传器源码不同步的超时断言（`2000` → `4000`），并补齐微信（16 项）、小红书（15 项）、抖音（9 项）、百家号图文（7 项）、今日头条图文（5 项）、快手图文（8 项）、日报 3 天自动清理（3 项）等 80 项核心回归单测，避免换机部署验收时单测红灯。
-9. **跨机器迁移与团队复用友好**
+10. **跨机器迁移与团队复用友好**
    - `conf.py` 与 `cookies/` 严格忽略不入库，避免泄露账号会话和覆盖本机 Chrome 路径。
    - 完整保留 19 个原平台发布 Skill + 新增 `toutiao-upload` 与 `ai-daily-roundup` Skill（共 21 个，位于 `skills/`），换机后可直接通过软链或复制接入 Antigravity / Claude Code / Codex / OpenClaw。
 
@@ -62,6 +65,7 @@
 | 百家号 (`baijiahao`) | ✅ 已验证 | ✅ 已验证（Markdown 富文本/段间插图/4:3 封面/AI 声明/支持 `--draft`） | ✅ 已验证（**纯无头零手动点击**一次公开发表成功） | ✅ 新增 `sau baijiahao verify` 核验通过（状态：`已发布`） | 原仓库无图文支持，本 Fork 从零补齐 `upload-article` + `verify` |
 | 今日头条 (`toutiao`) | ✅ 已验证 | ✅ 已验证（Markdown 原生排版/段间插图/16:9 封面/作品声明/支持 `--draft`） | ✅ 已验证（有头零手动点击「预览并发布 → 确认发布」一次成功） | ✅ 新增 `sau toutiao verify` 核验通过 | 原仓库无今日头条，本 Fork 从零实现完整 CLI + Skill + 避开无头 `code=7050` |
 | 快手 (`kuaishou`) | ✅ 已验证 | ✅ 已验证（7 张高密度 3:4 卡片/`N/31` 等待/500 字校验/`--notef`/作者声明/`--prepare-only`） | ✅ 已验证（**纯无头零手动点击**一次公开发表成功） | ✅ 新增 `sau kuaishou verify` 核验通过（状态：`已发布`） | 修复图文无限发布死循环、补齐作者声明/权限/`--prepare-only`/后台只读核验并消除冗余双 Cookie 校验 |
+| 大鱼号 (`dayu`) | ✅ 已验证（`wmid` 主体绑定） | ✅ 已验证（Markdown `--theme plain`/正文图/单封面/`AI生成`/无损哈希校验） | ✅ 已验证（**纯无头零手动点击**一次公开发表成功） | ✅ `sau dayu verify --result` 核验通过 | 实机验证 UC/夸克大鱼号全链路，补齐 `ai-daily-roundup` 无 `code`/`em` 适配规范 |
 
 ### 换机快速部署（Linux / macOS）
 
