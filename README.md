@@ -27,16 +27,20 @@
 2. **小红书（`sau xiaohongshu`）已通过真机登录 → 7 张高密度 3:4 轮播卡 + 原创声明 + 无头公开发表 → 后台 `verify` 全链路验证（原版 2026 实机发布失效）**
    - **修复 2026 版 `<xhs-publish-btn>` 阴影 DOM 发布按钮与无限死循环**：新版小红书将底部「发布 / 定时发布」封装进 closed Shadow DOM Web Component，原版 `button:has-text("发布")` 易命中页面隐藏节点并在 `while True:` 中无限卡死；本 Fork 优先穿透 `xhs-publish-btn >> button`、检查 `submit-disabled` 状态并采用有界等待与安全超时提示（[main.py](./uploader/xiaohongshu_uploader/main.py)）。
    - **修复原版硬编码空白「来源转载」声明的缺陷，补齐真正的「原创声明」与 6 项「内容类型声明」**：原版 `check_original_declaration` 无论用户意图如何都会去点「来源转载」并填写空字符串；现拆分为 `--original`（自动打开「原创声明」开关、精确勾选《原创声明须知》复选框并点击「声明原创」）与 `--declaration {none,ai,fiction,ad,self-shot,repost}` + `--repost-source`，并校验互斥关系，实现零手动弹窗点击。
-   - **补齐全图就绪等待、`--notef`、`--prepare-only` 与全新只读后台核验 `sau xiaohongshu verify`**：修复图片上传选择器（兼容 `.jpg,.jpeg,.png,.webp`）、等待全部 `N` 张预览图加载完成再填表避免丢图；支持 `--notef` 读取多段 UTF-8 正文文件与 `--prepare-only` 预填检查；新增 `sau xiaohongshu verify` 只读抓取创作者后台「笔记管理」接口（`/api/galaxy/v2/creator/note/user/posted`）输出结构化 JSON 确认作品 ID 与状态，全流程支持纯无头自动化运行。
+   - **补齐全图就绪等待、`--notef`、`--draft`、`--prepare-only` 与全新只读后台核验 `sau xiaohongshu verify`**：修复图片上传选择器（兼容 `.jpg,.jpeg,.png,.webp`）、等待全部 `N` 张预览图加载完成再填表避免丢图；支持 `--notef` 读取多段 UTF-8 正文文件、`--draft` 半自动填表后点击「暂存离开」存入草稿箱（2026 防风控推荐，由本人手动发布）与 `--prepare-only` 预填检查；新增 `sau xiaohongshu verify` 只读抓取创作者后台「笔记管理」接口（`/api/galaxy/v2/creator/note/user/posted`）输出结构化 JSON 确认作品 ID 与状态。
 3. **抖音（`sau douyin`）已通过真机登录 → 7 张高密度 3:4 轮播卡 + 自主声明 + 无头公开发表 → 创作者后台 `verify` 全链路验证（原版图文标题选择器失效）**
    - **修复 2026 抖音图文标题输入框选择器失效**：原版仅匹配 `input[placeholder*="填写作品标题"]`，但新版图文页 placeholder 已改为 `添加作品标题`，实机直接超时 120 秒失败；现统一兼容 `input[placeholder*="作品标题"]`（[main.py](./uploader/douyin_uploader/main.py)）。
    - **补齐图文自主声明、防遮挡与有界发布**：将 `_clear_blocking_overlays` 上提至基类，为 `upload-note` 补齐 `--declaration`（6 项实测官方单选声明自动勾选确认）、`--prepare-only`、`--note-file`、全部 `N/N` 张图片计数等待及有界提交等待（避免无限循环），并将扫码登录等待超时从 2 分钟延长至 10 分钟。
    - **新增复用浏览器 Cookie 的创作者后台核验（`sau douyin verify --source creator`）**：在不要求额外授权官方 `douyin-open-cli` 的前提下，直接只读查询创作者中心 `/janus/douyin/creator/pc/work_list`，同时支持视频与图文作品核验并返回 `aweme_id` 与审核状态（[douyin.py](./sau_commands/douyin.py)）。
-4. **内置可跨机器迁移的多平台日更写作 Skill（`skills/ai-daily-roundup`）**
+4. **百家号图文文章（`sau baijiahao upload-article` + `verify`）从零补齐并通过真机全链路验证（原版仅支持视频，无图文也无核验）**
+   - **全新实现 2026 版百家号图文发布（[article.py](./uploader/baijiahao_uploader/article.py)）**：适配 Lexical 标题编辑器（2–64 字）、UEditor v2 `iframe#ueditor_0` 富文本粘贴（HTML / Markdown + `--theme` / TXT）、`.edui-for-insertimage` 段间原位插图、4:3 单图封面上传（自动兼容自动草稿恢复后的「更换封面」覆盖按钮与弹窗主按钮隔离）、`--ai-declaration`（采用AI生成内容）、`--no-auto-video`/`--no-auto-podcast`、`--draft` 存草稿与 `--prepare-only`。
+   - **新增只读后台核验 `sau baijiahao verify`**：拦截百家号「作品管理」前端鉴权接口 `/pcui/article/lists` 与 `/user-ui/cms/settingInfo`，同时支持图文、视频与草稿的只读核验并返回 `article_id`、状态与预览链接。
+   - **补齐回归单测**：新增 [test_baijiahao_article.py](./tests/test_baijiahao_article.py)（7 项单测），并配套 `render_cover.py --preset bjh`（4:3 `1200×900` 封面，避免 16:9 封面被 4:3 预览框裁字）。
+5. **内置可跨机器迁移的多平台日更写作 Skill（`skills/ai-daily-roundup`）**
    - 采用「**1 次素材抓取 + 统一反幻觉事实层 + 6 套分平台独立写作提示词 + 高密度连续编号卡片渲染 + 3 天自动滚动清理**」架构，支持微信公众号（2.35:1）、小红书 / 抖音 3:4 高密度轮播套图（`--cards-json`）、知乎技术专栏、头条/百家号/大鱼号资讯流（16:9）、雪球产业视角；内置「AI 自主判断填写所有声明字段，仅在不确定或平台强制风控时打扰人类」原则，以及 `fetch_daily.py --keep-days 3` / `cleanup_old.py` 自动滚动清理过期 `.json`/`.md`/图片产物，零硬编码路径，克隆仓库即可移交给任意 Agent 执行定时日更。
-5. **修复上游测试套件失败项，全仓库测试 100% 通过**
-   - 修正 [test_xiaohongshu_uploader.py](./tests/test_xiaohongshu_uploader.py) 中与上传器源码不同步的超时断言（`2000` → `4000`），并补齐微信（16 项）、小红书（14 项）、抖音（9 项）回归单测，避免换机部署验收时单测红灯。
-6. **跨机器迁移与团队复用友好**
+6. **修复上游测试套件失败项，全仓库测试 100% 通过**
+   - 修正 [test_xiaohongshu_uploader.py](./tests/test_xiaohongshu_uploader.py) 中与上传器源码不同步的超时断言（`2000` → `4000`），并补齐微信（16 项）、小红书（15 项）、抖音（9 项）、百家号图文（7 项）、日报 3 天自动清理（3 项）回归单测，避免换机部署验收时单测红灯。
+7. **跨机器迁移与团队复用友好**
    - `conf.py` 与 `cookies/` 严格忽略不入库，避免泄露账号会话和覆盖本机 Chrome 路径。
    - 完整保留 19 个平台发布 Skill + 新增 `ai-daily-roundup` 写作 Skill（共 20 个，位于 `skills/`），换机后可直接通过软链或复制接入 Antigravity / Claude Code / Codex / OpenClaw。
 
@@ -45,9 +49,10 @@
 | 平台 | 登录 & `check` | 草稿/预填验证 | 真实发布验证 | 后台 `verify` 核验 | 备注 |
 | --- | --- | --- | --- | --- | --- |
 | 微信公众号 (`wechat`) | ✅ 已验证 | ✅ 已验证（标题/作者/摘要/Markdown/内嵌图/封面裁剪） | ✅ 已验证（全自动原文链接/文字原创/创作来源/关闭群发，末步管理员扫码） | ✅ 后台发表记录已核实 | 已累计修复 9 处上游真机 Bug |
-| 小红书 (`xiaohongshu`) | ✅ 已验证 | ✅ 已验证（7 张高密度 3:4 卡片/多段正文/6 话题/原创声明） | ✅ 已验证（**纯无头零手动点击**一次发布成功） | ✅ 新增 `sau xiaohongshu verify` 核验通过 | 修复阴影 DOM 发布按钮、硬编码空白转载、全图等待等 6 处 Bug |
+| 小红书 (`xiaohongshu`) | ✅ 已验证 | ✅ 已验证（7 张高密度 3:4 卡片/多段正文/6 话题/原创声明/支持 `--draft` 存草稿） | ✅ 已验证（防风控推荐默认 `--draft` 半自动存草稿由本人手点发布） | ✅ 新增 `sau xiaohongshu verify` 核验通过 | 修复阴影 DOM 发布按钮、硬编码空白转载、全图等待等 6 处 Bug，新增 `--draft` |
 | 抖音 (`douyin`) | ✅ 已验证 | ✅ 已验证（7 张高密度 3:4 卡片/多段正文/5 话题/自主声明） | ✅ 已验证（**纯无头零手动点击**一次发布成功） | ✅ 新增 `sau douyin verify --source creator` 核验通过 | 修复图文标题选择器失效、延长扫码超时、补齐图文自主声明与后台核验等 6 处 Bug |
-| 其他平台 | ⏳ 持续实测中 | ⏳ | ⏳ | ⏳ | 下一站：快手图文 / 知乎 / 雪球 / 百家号与头条补齐 |
+| 百家号 (`baijiahao`) | ✅ 已验证 | ✅ 已验证（Markdown 富文本/段间插图/4:3 封面/AI 声明/支持 `--draft`） | ✅ 已验证（**纯无头零手动点击**一次公开发表成功） | ✅ 新增 `sau baijiahao verify` 核验通过（状态：`已发布`） | 原仓库无图文支持，本 Fork 从零补齐 `upload-article` + `verify` |
+| 今日头条 (`toutiao`) | ⏳ 待扫码实测 | ⏳ | ⏳ | ⏳ | 登录骨架已就绪，下一步实测并补齐 `upload-article` + `verify` |
 
 ### 换机快速部署（Linux / macOS）
 
@@ -142,7 +147,7 @@ CLI 命令按平台维护在 `sau_commands/`，发布流程位于 `uploader/`。
 | 小红书（浏览器版） | ✅ | ✅ | - | ✅ | ✅ | ✅ | ✅ | 视频与图文发布 |
 | 快手 | ✅ | ✅ | - | ✅ | ✅ | ✅ | ✅ | 视频与图文发布 |
 | 视频号 | ✅ | ✅ | - | - | ✅ | ✅ | ✅ | 视频发布 |
-| 百家号 | ✅ | ✅ | - | - | - | ✅ | ✅ | 视频发布 |
+| 百家号 | ✅ | ✅ | ✅ | - | - | ✅ | ✅ | 视频与图文文章发布（HTML/Markdown/TXT、段间插图、封面、AI 声明、草稿）及 `verify` 后台核验 |
 | 大鱼号 | ✅ | ✅ | ✅ | - | ✅ | ✅ | ✅ | [视频发布](./docs/dayu.md)；[文章发布](./docs/dayu-article.md)支持 HTML/Markdown/TXT、正文图片和封面 |
 | 支付宝生活号 | ✅ | ✅ | - | - | - | ✅ | ✅ | 视频发布 |
 | 微博 | ✅ | ✅ | - | - | - | ✅ | ✅ | 视频标题最多 30 字 |

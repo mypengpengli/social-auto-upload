@@ -54,6 +54,7 @@ def register(platform_parsers):
         help="内容类型声明：none/ai/fiction/ad/self-shot/repost",
     )
     xiaohongshu_upload_video_parser.add_argument("--repost-source", default="", help="媒体来源名称（--declaration repost 时必填）")
+    xiaohongshu_upload_video_parser.add_argument("--draft", action="store_true", help="填好后点击「暂存离开」存入草稿箱，由本人手动发布")
     xiaohongshu_upload_video_parser.add_argument("--prepare-only", action="store_true", help="仅上传并填表，不点击发布")
     add_runtime_flags(xiaohongshu_upload_video_parser)
 
@@ -73,6 +74,7 @@ def register(platform_parsers):
         help="内容类型声明：none/ai/fiction/ad/self-shot/repost",
     )
     xiaohongshu_upload_note_parser.add_argument("--repost-source", default="", help="媒体来源名称（--declaration repost 时必填）")
+    xiaohongshu_upload_note_parser.add_argument("--draft", action="store_true", help="填好后点击「暂存离开」存入草稿箱，由本人手动发布")
     xiaohongshu_upload_note_parser.add_argument("--prepare-only", action="store_true", help="仅上传并填表，不点击发布")
     add_runtime_flags(xiaohongshu_upload_note_parser)
 
@@ -99,6 +101,7 @@ class XiaohongshuVideoUploadRequest:
     declaration: str = "none"
     repost_source: str = ""
     prepare_only: bool = False
+    draft: bool = False
 
 
 @dataclass(slots=True)
@@ -116,6 +119,7 @@ class XiaohongshuNoteUploadRequest:
     declaration: str = "none"
     repost_source: str = ""
     prepare_only: bool = False
+    draft: bool = False
 
 
 async def login_xiaohongshu_account(account_name: str, headless: bool = True) -> dict:
@@ -153,6 +157,7 @@ async def upload_xiaohongshu_video(request: XiaohongshuVideoUploadRequest) -> Pa
         declaration=request.declaration,
         repost_source=request.repost_source,
         prepare_only=request.prepare_only,
+        draft=request.draft,
     )
     await app.main()
     return account_file
@@ -181,6 +186,7 @@ async def upload_xiaohongshu_note(request: XiaohongshuNoteUploadRequest) -> Path
         declaration=request.declaration,
         repost_source=request.repost_source,
         prepare_only=request.prepare_only,
+        draft=request.draft,
     )
     await app.main()
     return account_file
@@ -235,10 +241,13 @@ async def run(args):
             declaration=getattr(args, "declaration", "none"),
             repost_source=getattr(args, "repost_source", ""),
             prepare_only=getattr(args, "prepare_only", False),
+            draft=getattr(args, "draft", False),
         )
         await upload_xiaohongshu_video(request)
         if request.prepare_only:
             print(f"Xiaohongshu video prepared (not published): {request.video_file}")
+        elif request.draft:
+            print(f"Xiaohongshu video saved to drafts: {request.video_file}")
         else:
             print(f"Xiaohongshu video upload submitted: {request.video_file}")
         return 0
@@ -264,10 +273,13 @@ async def run(args):
             declaration=getattr(args, "declaration", "none"),
             repost_source=getattr(args, "repost_source", ""),
             prepare_only=getattr(args, "prepare_only", False),
+            draft=getattr(args, "draft", False),
         )
         await upload_xiaohongshu_note(request)
         if request.prepare_only:
             print(f"Xiaohongshu note prepared (not published): {len(request.image_files)} images")
+        elif request.draft:
+            print(f"Xiaohongshu note saved to drafts: {len(request.image_files)} images")
         else:
             print(f"Xiaohongshu note upload submitted: {len(request.image_files)} images")
         return 0

@@ -16,6 +16,7 @@ from patchright.async_api import async_playwright
 PRESETS = {
     "wechat": {"width": 900, "height": 383, "scale": 2, "padding": "36px 46px", "title_size": 46, "sub_size": 20},
     "feed": {"width": 1280, "height": 720, "scale": 1, "padding": "56px 72px", "title_size": 64, "sub_size": 28},
+    "bjh": {"width": 1200, "height": 900, "scale": 1, "padding": "64px 72px", "title_size": 66, "sub_size": 28},
     "xhs": {"width": 1080, "height": 1440, "scale": 1, "padding": "72px 68px", "title_size": 68, "sub_size": 30},
 }
 

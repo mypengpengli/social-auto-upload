@@ -377,6 +377,43 @@ class XiaohongshuUploaderTests(unittest.TestCase):
             self.assertEqual(verify_args.action, "verify")
             self.assertEqual(verify_args.title, "昨日AI")
 
+    def test_draft_flag_validation_and_cli_parsing(self):
+        import sau_cli
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            img = Path(tmp_dir) / "1.png"
+            cookie = Path(tmp_dir) / "account.json"
+            img.write_bytes(b"png")
+            cookie.write_text("{}")
+
+            app = xhs_main.XiaoHongShuNote(
+                image_paths=[str(img)],
+                note="正文",
+                tags=[],
+                publish_date=0,
+                account_file=str(cookie),
+                title="草稿测试",
+                draft=True,
+                prepare_only=True,
+            )
+            with patch("uploader.xiaohongshu_uploader.main.cookie_auth", new=AsyncMock(return_value=True)):
+                with self.assertRaises(ValueError):
+                    asyncio.run(app.validate_base_args())
+
+            parser = sau_cli.build_parser()
+            args = parser.parse_args([
+                "xiaohongshu",
+                "upload-note",
+                "--account", "main",
+                "--images", str(img),
+                "--title", "草稿标题",
+                "--note", "草稿正文",
+                "--original",
+                "--draft",
+            ])
+            self.assertTrue(args.draft)
+            self.assertFalse(args.prepare_only)
+
 
 if __name__ == "__main__":
     unittest.main()

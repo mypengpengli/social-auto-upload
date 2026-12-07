@@ -337,6 +337,7 @@ class XiaoHongShuBaseUploader(BaseVideoUploader):
         declaration: str = "none",
         repost_source: str = "",
         prepare_only: bool = False,
+        draft: bool = False,
     ):
         self.publish_date = publish_date
         self.account_file = str(account_file)
@@ -349,6 +350,7 @@ class XiaoHongShuBaseUploader(BaseVideoUploader):
         self.declaration = (declaration or "none").strip()
         self.repost_source = (repost_source or "").strip()
         self.prepare_only = bool(prepare_only)
+        self.draft = bool(draft)
 
     async def validate_base_args(self):
         if not os.path.exists(self.account_file):
@@ -368,6 +370,10 @@ class XiaoHongShuBaseUploader(BaseVideoUploader):
             raise ValueError("选择 --declaration repost 时必须同时提供 --repost-source")
         if self.original and self.declaration == "repost":
             raise ValueError("原创声明（--original）与来源转载（--declaration repost）不能同时开启")
+        if self.draft and self.prepare_only:
+            raise ValueError("--draft 与 --prepare-only 不能同时开启")
+        if self.draft and self.publish_strategy == XIAOHONGSHU_PUBLISH_STRATEGY_SCHEDULED:
+            raise ValueError("--draft 存草稿模式不支持与 --schedule 定时发布同时使用")
 
         if self.publish_strategy == XIAOHONGSHU_PUBLISH_STRATEGY_SCHEDULED:
             self.publish_date = self.validate_publish_date(self.publish_date)
@@ -678,6 +684,40 @@ class XiaoHongShuBaseUploader(BaseVideoUploader):
             "请先执行 `sau xiaohongshu verify` 核对后台笔记管理，切勿盲目重发。"
         )
 
+    async def _save_draft(self, page: Page, *, kind_label: str, timeout: int = 25) -> str:
+        """点击「暂存离开」将图文/视频保存至小红书草稿箱，由创作者本人手动审核并点发布。"""
+        btn = await self._find_publish_button(page, "暂存离开")
+        if btn is None:
+            fallback = page.locator("button").filter(has_text=re.compile(r"^暂存离开$")).last
+            if await fallback.count() and await fallback.is_visible():
+                btn = fallback
+        if btn is None:
+            raise RuntimeError("未找到小红书「暂存离开」草稿按钮，无法保存草稿")
+        await btn.scroll_into_view_if_needed()
+        await btn.click()
+        xiaohongshu_logger.info(_msg("💾", f"已点击「暂存离开」，正在保存{kind_label}草稿"))
+
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            toast = page.locator(".d-toast, .toast, [class*='toast']").filter(
+                has_text=re.compile(r"暂存|草稿|保存成功")
+            ).first
+            if await toast.count():
+                try:
+                    if await toast.is_visible():
+                        xiaohongshu_logger.success(_msg("🥳", f"小红书{kind_label}已存入草稿箱，请由本人手动检查并发布"))
+                        await asyncio.sleep(1.0)
+                        return page.url
+                except Exception:
+                    pass
+            if "/new/note-manager" in page.url or "/publish/draft" in page.url:
+                xiaohongshu_logger.success(_msg("🥳", f"小红书{kind_label}已存入草稿箱，请由本人手动检查并发布"))
+                return page.url
+            await asyncio.sleep(0.6)
+
+        xiaohongshu_logger.info(_msg("💾", f"已触发「暂存离开」（当前 URL: {page.url}），请前往小红书草稿箱确认并手动发布"))
+        return page.url
+
 
 class XiaoHongShuVideo(XiaoHongShuBaseUploader):
     def __init__(
@@ -696,6 +736,7 @@ class XiaoHongShuVideo(XiaoHongShuBaseUploader):
         declaration: str = "none",
         repost_source: str = "",
         prepare_only: bool = False,
+        draft: bool = False,
     ):
         super().__init__(
             publish_date=publish_date,
@@ -707,6 +748,7 @@ class XiaoHongShuVideo(XiaoHongShuBaseUploader):
             declaration=declaration,
             repost_source=repost_source,
             prepare_only=prepare_only,
+            draft=draft,
         )
         self.title = title
         self.file_path = file_path
@@ -850,6 +892,10 @@ class XiaoHongShuVideo(XiaoHongShuBaseUploader):
             xiaohongshu_logger.success(_msg("🧪", "prepare-only 模式完成：视频与表单已填写，未点击发布"))
             return
 
+        if self.draft:
+            await self._save_draft(page, kind_label="视频")
+            return
+
         await self._submit_publish(page, kind_label="视频")
 
     async def upload(self, playwright: Playwright) -> None:
@@ -897,6 +943,7 @@ class XiaoHongShuNote(XiaoHongShuBaseUploader):
         declaration: str = "none",
         repost_source: str = "",
         prepare_only: bool = False,
+        draft: bool = False,
     ):
         super().__init__(
             publish_date=publish_date,
@@ -908,6 +955,7 @@ class XiaoHongShuNote(XiaoHongShuBaseUploader):
             declaration=declaration,
             repost_source=repost_source,
             prepare_only=prepare_only,
+            draft=draft,
         )
         self.image_paths = image_paths
         self.note = note or ""
@@ -996,6 +1044,10 @@ class XiaoHongShuNote(XiaoHongShuBaseUploader):
 
         if self.prepare_only:
             xiaohongshu_logger.success(_msg("🧪", "prepare-only 模式完成：图片、标题、正文、话题与声明已填写，未点击发布"))
+            return
+
+        if self.draft:
+            await self._save_draft(page, kind_label="图文")
             return
 
         await self._submit_publish(page, kind_label="图文")

@@ -20,14 +20,12 @@ summary: 一份素材源 + 多平台差异化写作模板，从 jiazhuangai.com 
 
 - `<SKILL_DIR>/scripts/fetch_daily.py`：调用 `jiazhuangai.com` 公开中文接口，按**北京时间（Asia/Shanghai）**自动翻页拉取目标日期的全部文章与完整正文，输出 JSON 与按版块分组的 `*_source.md`；默认同步触发**3 天滚动清理**（`--keep-days 3`），自动删除过期素材与草稿。
 - `<SKILL_DIR>/scripts/cleanup_old.py`：按文件名中的 `YYYY-MM-DD` 日期安全清理 `<OUT_DIR>/data`、`<OUT_DIR>/drafts`、`<OUT_DIR>/runs` 下超过保留天数的历史产物（默认保留最近 3 天，支持 `--dry-run` 预览与自定义 `--keep-days`）。
-- `<SKILL_DIR>/scripts/render_cover.py`：基于本机 Chrome/Patchright 与 HTML/CSS 零成本渲染高清中文封面与信息卡，支持 `wechat`（2.35:1）、`feed`（16:9，头条/百家号/大鱼号/知乎）、`xhs`（3:4 竖版卡片）。
+- `<SKILL_DIR>/scripts/render_cover.py`：基于本机 Chrome/Patchright 与 HTML/CSS 零成本渲染高清中文封面与信息卡，支持 `wechat`（2.35:1）、`bjh`（4:3，百家号单图封面）、`feed`（16:9，头条/大鱼号/正文配图）、`xhs`（3:4 竖版卡片与 `--cards-json` 高密度轮播套图）。
 - `<SKILL_DIR>/references/platforms/`：各平台独立写作提示词模板（可按平台单独迭代风格，互不干扰）：
   - [微信公众号深度日刊](references/platforms/wechat.md)（`sau wechat upload-article`）
-  - [小红书 3:4 卡片图文](references/platforms/xiaohongshu.md)（`sau xiaohongshu upload-note`）
+  - [小红书 3:4 卡片图文](references/platforms/xiaohongshu.md)（`sau xiaohongshu upload-note --draft` 半自动存草稿，防风控）
   - [抖音 3:4 卡片图文](references/platforms/douyin-note.md)（`sau douyin upload-note`）
-  - [知乎硬核技术专栏](references/platforms/zhihu.md)（`sau zhihu upload-article`）
-  - [头条号 / 百家号 / 大鱼号资讯流](references/platforms/feed-articles.md)（`sau dayu upload-article` 等）
-  - [雪球产业与算力成本视角](references/platforms/xueqiu.md)（`sau xueqiu upload-article`）
+  - [头条号 / 百家号 / 大鱼号资讯流](references/platforms/feed-articles.md)（`sau baijiahao upload-article` / `sau toutiao upload-article` / `sau dayu upload-article`）
 
 ## 标准执行工作流
 
@@ -80,15 +78,25 @@ python3 <SKILL_DIR>/scripts/fetch_daily.py --out-dir <OUT_DIR>/data
   --brand "小汪玩Ai" \
   --tags "标签1" "标签2" "标签3" "标签4"
 
-# 头条 / 百家号 / 大鱼号 / 知乎 16:9 横版封面 (1280x720 @2x)
+# 百家号 4:3 横版封面 (1200x900，精准匹配百家号 4:3 单图封面预览不裁字)
+<REPO>/.venv/bin/python <SKILL_DIR>/scripts/render_cover.py \
+  --preset bjh \
+  --out <OUT_DIR>/drafts/<DATE>_bjh_cover.png \
+  --date "2026.12.05" --count 11 \
+  --title "昨日AI圈11大新动态" \
+  --subtitle "一句话核心看点" \
+  --brand "小汪玩Ai" \
+  --tags "标签1" "标签2" "标签3" "标签4"
+
+# 头条 / 大鱼号 / 正文插图 16:9 横版封面 (1280x720)
 <REPO>/.venv/bin/python <SKILL_DIR>/scripts/render_cover.py \
   --preset feed \
   --out <OUT_DIR>/drafts/<DATE>_feed_cover.png \
   --date "2026.12.05" --count 11 \
-  --title "昨日 AI 相关新内容" \
+  --title "昨日AI圈11大新动态" \
   --subtitle "一句话核心看点" \
   --brand "小汪玩Ai" \
-  --tags "标签1" "标签2" "标签3"
+  --tags "标签1" "标签2" "标签3" "标签4"
 
 # 多图卡片图文（小红书 / 抖音 / 快手）高密度 3:4 轮播套图（1080x1440）—— 严禁只做寥寥一行字的空卡片！
 # 通过 --cards-json 一次性渲染：图1封面总览目录 + 图2..N深度条目卡（每卡2条、严格全局连续编号 01..11，
