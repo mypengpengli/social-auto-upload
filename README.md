@@ -36,13 +36,17 @@
    - **全新实现 2026 版百家号图文发布（[article.py](./uploader/baijiahao_uploader/article.py)）**：适配 Lexical 标题编辑器（2–64 字）、UEditor v2 `iframe#ueditor_0` 富文本粘贴（HTML / Markdown + `--theme` / TXT）、`.edui-for-insertimage` 段间原位插图、4:3 单图封面上传（自动兼容自动草稿恢复后的「更换封面」覆盖按钮与弹窗主按钮隔离）、`--ai-declaration`（采用AI生成内容）、`--no-auto-video`/`--no-auto-podcast`、`--draft` 存草稿与 `--prepare-only`。
    - **新增只读后台核验 `sau baijiahao verify`**：拦截百家号「作品管理」前端鉴权接口 `/pcui/article/lists` 与 `/user-ui/cms/settingInfo`，同时支持图文、视频与草稿的只读核验并返回 `article_id`、状态与预览链接。
    - **补齐回归单测**：新增 [test_baijiahao_article.py](./tests/test_baijiahao_article.py)（7 项单测），并配套 `render_cover.py --preset bjh`（4:3 `1200×900` 封面，避免 16:9 封面被 4:3 预览框裁字）。
-5. **内置可跨机器迁移的多平台日更写作 Skill（`skills/ai-daily-roundup`）**
+5. **今日头条（`sau toutiao`）从零新增完整平台支持并通过真机全链路验证（原版完全缺失今日头条）**
+   - **全新实现 `sau toutiao` 四大命令（[session.py](./uploader/toutiao_uploader/session.py)、[article.py](./uploader/toutiao_uploader/article.py)、[toutiao.py](./sau_commands/toutiao.py)）**：支持 `login`（扫码/验证码/抖音登录 + 账号昵称绑定）、`check`、`upload-article`（2–30 字标题、ProseMirror 富文本粘贴、`.mp-ic-img-drawer` 段间插图与封面上传、7 项「作品声明」自主勾选、默认关闭「头条首发」防多平台误勾、微头条同步/广告开关、自动草稿 `--draft`、`--prepare-only` 及「预览并发布 → 确认发布」两步提交）与只读后台 `verify`。
+   - **实机攻克头条 `code=7050` 保存失败与自动草稿误判**：实测定位头条号 `/mp/agw/article/publish` 在无头模式下会返回 `code=7050（保存失败）`，因此 `upload-article` 默认采用有头模式（`--headed`），同时严格区分自动存草稿（`save=0`）与正式发布（`save=1`）响应；`check` 与 `verify` 保持纯无头。
+   - **配套独立 Skill 与单测**：新增 [skills/toutiao-upload/SKILL.md](./skills/toutiao-upload/SKILL.md) 与 [test_toutiao_article.py](./tests/test_toutiao_article.py)（5 项单测）。
+6. **内置可跨机器迁移的多平台日更写作 Skill（`skills/ai-daily-roundup`）**
    - 采用「**1 次素材抓取 + 统一反幻觉事实层 + 6 套分平台独立写作提示词 + 高密度连续编号卡片渲染 + 3 天自动滚动清理**」架构，支持微信公众号（2.35:1）、小红书 / 抖音 3:4 高密度轮播套图（`--cards-json`）、知乎技术专栏、头条/百家号/大鱼号资讯流（16:9）、雪球产业视角；内置「AI 自主判断填写所有声明字段，仅在不确定或平台强制风控时打扰人类」原则，以及 `fetch_daily.py --keep-days 3` / `cleanup_old.py` 自动滚动清理过期 `.json`/`.md`/图片产物，零硬编码路径，克隆仓库即可移交给任意 Agent 执行定时日更。
-6. **修复上游测试套件失败项，全仓库测试 100% 通过**
-   - 修正 [test_xiaohongshu_uploader.py](./tests/test_xiaohongshu_uploader.py) 中与上传器源码不同步的超时断言（`2000` → `4000`），并补齐微信（16 项）、小红书（15 项）、抖音（9 项）、百家号图文（7 项）、日报 3 天自动清理（3 项）回归单测，避免换机部署验收时单测红灯。
-7. **跨机器迁移与团队复用友好**
+7. **修复上游测试套件失败项，全仓库核心单测 100% 通过**
+   - 修正 [test_xiaohongshu_uploader.py](./tests/test_xiaohongshu_uploader.py) 中与上传器源码不同步的超时断言（`2000` → `4000`），并补齐微信（16 项）、小红书（15 项）、抖音（9 项）、百家号图文（7 项）、今日头条图文（5 项）、日报 3 天自动清理（3 项）等 72 项核心回归单测，避免换机部署验收时单测红灯。
+8. **跨机器迁移与团队复用友好**
    - `conf.py` 与 `cookies/` 严格忽略不入库，避免泄露账号会话和覆盖本机 Chrome 路径。
-   - 完整保留 19 个平台发布 Skill + 新增 `ai-daily-roundup` 写作 Skill（共 20 个，位于 `skills/`），换机后可直接通过软链或复制接入 Antigravity / Claude Code / Codex / OpenClaw。
+   - 完整保留 19 个原平台发布 Skill + 新增 `toutiao-upload` 与 `ai-daily-roundup` Skill（共 21 个，位于 `skills/`），换机后可直接通过软链或复制接入 Antigravity / Claude Code / Codex / OpenClaw。
 
 ### 实机验证进度
 
@@ -52,7 +56,7 @@
 | 小红书 (`xiaohongshu`) | ✅ 已验证 | ✅ 已验证（7 张高密度 3:4 卡片/多段正文/6 话题/原创声明/支持 `--draft` 存草稿） | ✅ 已验证（防风控推荐默认 `--draft` 半自动存草稿由本人手点发布） | ✅ 新增 `sau xiaohongshu verify` 核验通过 | 修复阴影 DOM 发布按钮、硬编码空白转载、全图等待等 6 处 Bug，新增 `--draft` |
 | 抖音 (`douyin`) | ✅ 已验证 | ✅ 已验证（7 张高密度 3:4 卡片/多段正文/5 话题/自主声明） | ✅ 已验证（**纯无头零手动点击**一次发布成功） | ✅ 新增 `sau douyin verify --source creator` 核验通过 | 修复图文标题选择器失效、延长扫码超时、补齐图文自主声明与后台核验等 6 处 Bug |
 | 百家号 (`baijiahao`) | ✅ 已验证 | ✅ 已验证（Markdown 富文本/段间插图/4:3 封面/AI 声明/支持 `--draft`） | ✅ 已验证（**纯无头零手动点击**一次公开发表成功） | ✅ 新增 `sau baijiahao verify` 核验通过（状态：`已发布`） | 原仓库无图文支持，本 Fork 从零补齐 `upload-article` + `verify` |
-| 今日头条 (`toutiao`) | ⏳ 待扫码实测 | ⏳ | ⏳ | ⏳ | 登录骨架已就绪，下一步实测并补齐 `upload-article` + `verify` |
+| 今日头条 (`toutiao`) | ✅ 已验证 | ✅ 已验证（Markdown 原生排版/段间插图/16:9 封面/作品声明/支持 `--draft`） | ✅ 已验证（有头零手动点击「预览并发布 → 确认发布」一次成功） | ✅ 新增 `sau toutiao verify` 核验通过 | 原仓库无今日头条，本 Fork 从零实现完整 CLI + Skill + 避开无头 `code=7050` |
 
 ### 换机快速部署（Linux / macOS）
 
@@ -148,6 +152,7 @@ CLI 命令按平台维护在 `sau_commands/`，发布流程位于 `uploader/`。
 | 快手 | ✅ | ✅ | - | ✅ | ✅ | ✅ | ✅ | 视频与图文发布 |
 | 视频号 | ✅ | ✅ | - | - | ✅ | ✅ | ✅ | 视频发布 |
 | 百家号 | ✅ | ✅ | ✅ | - | - | ✅ | ✅ | 视频与图文文章发布（HTML/Markdown/TXT、段间插图、封面、AI 声明、草稿）及 `verify` 后台核验 |
+| 今日头条 | ✅ | - | ✅ | - | - | ✅ | ✅ | [图文文章发布](./skills/toutiao-upload/SKILL.md)（HTML/Markdown/TXT、段间插图、封面、7 项作品声明、草稿）及 `verify` 后台核验 |
 | 大鱼号 | ✅ | ✅ | ✅ | - | ✅ | ✅ | ✅ | [视频发布](./docs/dayu.md)；[文章发布](./docs/dayu-article.md)支持 HTML/Markdown/TXT、正文图片和封面 |
 | 支付宝生活号 | ✅ | ✅ | - | - | - | ✅ | ✅ | 视频发布 |
 | 微博 | ✅ | ✅ | - | - | - | ✅ | ✅ | 视频标题最多 30 字 |

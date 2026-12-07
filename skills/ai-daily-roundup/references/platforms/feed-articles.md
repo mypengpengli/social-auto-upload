@@ -37,3 +37,22 @@ sau baijiahao upload-article \
 # 3. 后台只读核验
 sau baijiahao verify --account main --title "昨日AI圈11大新动态" --type news
 ```
+
+## 今日头条发布与核验命令（已真机验证）
+
+```bash
+# 1. 检查登录态（无头）
+sau toutiao check --account main
+
+# 2. 发布图文文章（默认有头防 code=7050；标题 <= 30 字，--theme plain 保留头条原生排版，AI 自主勾选作品声明，不误勾「头条首发」）
+DISPLAY=:10.0 XAUTHORITY=/home/agentdesk/.Xauthority sau toutiao upload-article \
+  --account main \
+  --title "昨日AI圈11大动态：阿里开源低价模型，英伟达显存降近8倍" \
+  --content-file 2026-12-05_feed_昨日AI相关新内容.md \
+  --theme plain \
+  --cover 2026-12-05_feed_cover.png \
+  --declarations ai
+
+# 3. 后台只读核验（无头）
+sau toutiao verify --account main --title "昨日AI圈11大动态" --type article
+```
