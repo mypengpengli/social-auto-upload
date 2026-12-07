@@ -1,11 +1,23 @@
 """bilibili 的命令参数与执行逻辑。"""
 from __future__ import annotations
+import json
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from uploader.bilibili_uploader.article import (
+    BILIBILI_VISIBILITY_LABELS,
+    BilibiliArticle,
+    verify_bilibili_works,
+)
 from uploader.bilibili_uploader.runtime import run_biliup_command
+from uploader.bilibili_uploader.web_session import (
+    check_bilibili_web_account,
+    login_bilibili_web_account,
+)
+from utils.article_render import ARTICLE_THEMES
 from sau_commands.arguments import (
     SCHEDULE_FORMAT,
+    add_runtime_flags,
     existing_file_path,
     has_interactive_terminal,
     parse_tags,
@@ -33,6 +45,51 @@ def register(platform_parsers):
     bilibili_upload_video_parser.add_argument("--tags", default="", help="Comma-separated tags, such as tag1,tag2")
     bilibili_upload_video_parser.add_argument("--thumbnail", type=existing_file_path, help="Optional Bilibili cover image path")
     bilibili_upload_video_parser.add_argument("--schedule", type=schedule_value, help=f"Schedule time in {schedule_help}")
+
+    bilibili_web_login = bilibili_actions.add_parser("web-login", help="Log in to Bilibili creator center via browser (for opus/article/verify)")
+    bilibili_web_login.add_argument("--account", required=True, help="Bilibili user-defined account_name")
+    bilibili_web_login.add_argument("--timeout", type=int, default=600, help="Login timeout in seconds (default 600)")
+    add_runtime_flags(bilibili_web_login)
+    bilibili_web_login.set_defaults(headless=False)
+
+    bilibili_web_check = bilibili_actions.add_parser("web-check", help="Check whether saved Bilibili web browser cookie is valid")
+    bilibili_web_check.add_argument("--account", required=True, help="Bilibili user-defined account_name")
+    add_runtime_flags(bilibili_web_check)
+
+    bilibili_article = bilibili_actions.add_parser(
+        "upload-article",
+        help="Publish or draft a Bilibili opus/column article (HTML/Markdown/TXT) via browser",
+    )
+    bilibili_article.add_argument("--account", required=True, help="Bilibili user-defined account_name")
+    bilibili_article.add_argument("--title", required=True, help="Article title (1-50 chars, <=30 recommended)")
+    bilibili_article.add_argument(
+        "--content-file",
+        required=True,
+        type=existing_file_path,
+        help="UTF-8 HTML, Markdown, or TXT article file",
+    )
+    bilibili_article.add_argument("--theme", choices=tuple(ARTICLE_THEMES.keys()), default=None, help="Optional Markdown theme")
+    bilibili_article.add_argument("--cover", type=existing_file_path, default=None, help="Optional custom 16:9 cover image path")
+    bilibili_article.add_argument("--topic", default=None, help="Optional Bilibili topic keyword to search and bind")
+    bilibili_article.add_argument("--original", action="store_true", help="Check 声明此文章为原创")
+    bilibili_article.add_argument("--ai-declaration", action="store_true", help="Check AI辅助创作声明")
+    bilibili_article.add_argument(
+        "--visibility",
+        choices=tuple(BILIBILI_VISIBILITY_LABELS.keys()),
+        default="public",
+        help="可见范围: public(所有人可见) / private(仅自己可见)",
+    )
+    bilibili_article.add_argument("--draft", action="store_true", help="Click 保存为草稿 instead of 发布")
+    bilibili_article.add_argument("--prepare-only", action="store_true", help="Fill form without publishing or saving draft")
+    bilibili_article.add_argument("--upload-timeout", type=int, default=60, help="Per-image upload timeout in seconds (default 60)")
+    add_runtime_flags(bilibili_article)
+
+    bilibili_verify = bilibili_actions.add_parser("verify", help="Read-only verify published/reviewing Bilibili opus/articles")
+    bilibili_verify.add_argument("--account", required=True, help="Bilibili user-defined account_name")
+    bilibili_verify.add_argument("--title", default=None, help="Title substring to match")
+    bilibili_verify.add_argument("--opus-id", default=None, help="Exact opus_id or cv_id to match")
+    bilibili_verify.add_argument("--limit", type=int, default=20, help="Max items to return (default 20)")
+    add_runtime_flags(bilibili_verify)
 
 
 @dataclass(slots=True)
@@ -136,6 +193,65 @@ async def run(args):
         )
         await upload_bilibili_video(request)
         print(f"Bilibili video upload submitted: {request.video_file}")
+        return 0
+
+    if args.action == "web-login":
+        account_file = resolve_account_file("bilibili", args.account)
+        result = await login_bilibili_web_account(
+            account_file,
+            headless=getattr(args, "headless", False),
+            timeout=getattr(args, "timeout", 600),
+        )
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        if not result.get("success"):
+            raise RuntimeError(result.get("message") or "B站网页端登录失败")
+        return 0
+
+    if args.action == "web-check":
+        account_file = resolve_account_file("bilibili", args.account)
+        is_valid = await check_bilibili_web_account(
+            account_file,
+            headless=getattr(args, "headless", True),
+        )
+        print("valid" if is_valid else "invalid")
+        return 0 if is_valid else 1
+
+    if args.action == "upload-article":
+        account_file = resolve_account_file("bilibili", args.account)
+        app = BilibiliArticle(
+            title=args.title,
+            content_file=args.content_file,
+            account_file=account_file,
+            cover=getattr(args, "cover", None),
+            theme=getattr(args, "theme", None),
+            topic=getattr(args, "topic", None),
+            original=bool(getattr(args, "original", False)),
+            ai_declaration=bool(getattr(args, "ai_declaration", False)),
+            visibility=getattr(args, "visibility", "public") or "public",
+            draft=bool(getattr(args, "draft", False)),
+            prepare_only=bool(getattr(args, "prepare_only", False)),
+            headless=bool(getattr(args, "headless", True)),
+            debug=bool(getattr(args, "debug", False)),
+            upload_timeout=int(getattr(args, "upload_timeout", 60)),
+        )
+        result = await app.main()
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.action == "verify":
+        account_file = resolve_account_file("bilibili", args.account)
+        result = await verify_bilibili_works(
+            account_file,
+            title_query=getattr(args, "title", None),
+            opus_id=getattr(args, "opus_id", None),
+            limit=getattr(args, "limit", 20),
+            headless=bool(getattr(args, "headless", True)),
+        )
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        if not result.get("ok"):
+            return 1
+        if getattr(args, "title", None) or getattr(args, "opus_id", None):
+            return 0 if result.get("matched_count", 0) > 0 else 1
         return 0
 
     raise RuntimeError(f"Unsupported Bilibili action: {args.action}")

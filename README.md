@@ -51,13 +51,17 @@
    - **全新实现 `sau qiehao` 四大命令（[session.py](./uploader/qiehao_uploader/session.py)、[article.py](./uploader/qiehao_uploader/article.py)、[qiehao.py](./sau_commands/qiehao.py)）**：支持 `login`（微信/QQ/手机号登录 + `mediaName`/`mediaId` 自动绑定）、`check`、`upload-article`（5–64 字标题、ProseMirror 富文本粘贴、`exeditor-toolbar-button[data-toolbar-item-of="imagePlugin"]` 段间插图、单图封面自动复用/更换、分类、标签清理与填入、10 项「内容自主声明」自动勾选、`--draft` 存草稿、`--prepare-only` 与纯无头正式发布）及只读后台 `verify`。
    - **实机攻克企鹅号 `omtoken` 轮转与 2026「AI生成声明」素材确认弹窗**：单会话访问 `/main` 后切编辑页并在 `check`/`verify`/`upload-article` 每次自动落盘最新 `storage_state` 防止服务端轮转旧 `omtoken` 失效；自动提交发布时弹出的《人工智能生成合成内容标识办法》素材声明弹窗（「提交」→ 再次点击「发布」），零手动点击一次发表成功。
    - **配套独立 Skill 与单测**：新增 [skills/qiehao-upload/SKILL.md](./skills/qiehao-upload/SKILL.md) 与 [test_qiehao_article.py](./tests/test_qiehao_article.py)（5 项单测）。
-9. **内置可跨机器迁移的多平台日更写作 Skill（`skills/ai-daily-roundup`）**
-   - 采用「**1 次素材抓取 + 统一反幻觉事实层 + 分平台独立写作提示词 + 高密度连续编号卡片渲染 + 3 天自动滚动清理**」架构，覆盖全部 8 个已真机验证平台：微信公众号（2.35:1）、小红书 / 抖音 / 快手 3:4 高密度轮播套图（`--cards-json`）、百家号（4:3 封面）、今日头条（16:9 封面）、大鱼号（UC/夸克，16:9 封面）与企鹅号（腾讯新闻/QQ浏览器，16:9 封面）；内置「AI 自主判断填写所有声明字段，仅在不确定或平台强制风控时打扰人类」原则，以及 `fetch_daily.py --keep-days 3` / `cleanup_old.py` 自动滚动清理过期 `.json`/`.md`/图片产物，零硬编码路径，克隆仓库即可移交给任意 Agent 执行定时日更。
-10. **修复上游测试套件失败项，全仓库核心单测 100% 通过**
-   - 修正 [test_xiaohongshu_uploader.py](./tests/test_xiaohongshu_uploader.py) 中与上传器源码不同步的超时断言（`2000` → `4000`），并补齐微信（16 项）、小红书（15 项）、抖音（9 项）、百家号图文（7 项）、今日头条图文（5 项）、快手图文（8 项）、企鹅号图文（5 项）、日报 3 天自动清理（3 项）等 85 项核心回归单测，避免换机部署验收时单测红灯。
-11. **跨机器迁移与团队复用友好**
+9. **Bilibili 新版图文/专栏（`sau bilibili web-login / web-check / upload-article / verify`）从零补齐并通过真机全链路验证（原版仅支持 `biliup` 视频投稿，无图文/专栏也无核验）**
+   - **完全保留原有 `biliup` 视频链路，独立隔离网页端凭证（[web_session.py](./uploader/bilibili_uploader/web_session.py)、[article.py](./uploader/bilibili_uploader/article.py)、[bilibili.py](./sau_commands/bilibili.py)）**：网页端会话保存在 `cookies/bilibili_<account>_web.json`（强制 `locale="zh-CN"` 避免海外英文登录页），通过 `/x/web-interface/nav` 校验 UP主昵称与 `mid`，互不覆盖 `biliup` 凭证。
+   - **适配 2026 版 B站创作中心 `read-editor` iframe 图文编辑器**：支持 1–50 字标题、TipTap/ProseMirror 富文本粘贴（HTML / Markdown `--theme plain` / TXT）、`upload_bfs` 正文原位插图等待、16:9 自定义封面上传并自动确认「选择封面的截取位置」裁剪弹窗、`--original`（原创声明）、`--ai-declaration`（AI辅助创作声明）、`--visibility`、`--topic`、`--draft`、`--prepare-only` 与纯无头提交（自动识别「你的专栏已提交成功」弹窗并回填 `cv_id`）。
+   - **新增只读后台核验 `sau bilibili verify`**：访问创作中心「图文管理」并合并 `/x/polymer/web-dynamic/v1/opus/creationlist` 与 `/x/article/creative/article/list` 双接口按 `opus_id`/`cv_id` 去重互补，返回完整 `opus_id`、`cv_id`、发布状态、时间、阅读/点赞数与双链接；同步更新 [skills/bilibili-upload/SKILL.md](./skills/bilibili-upload/SKILL.md) 并新增 [test_bilibili_article.py](./tests/test_bilibili_article.py)（6 项单测）。
+10. **内置可跨机器迁移的多平台日更写作 Skill（`skills/ai-daily-roundup`）**
+   - 采用「**1 次素材抓取 + 统一反幻觉事实层 + 分平台独立写作提示词 + 高密度连续编号卡片渲染 + 3 天自动滚动清理**」架构，覆盖全部 9 个已真机验证平台：微信公众号（2.35:1）、小红书 / 抖音 / 快手 3:4 高密度轮播套图（`--cards-json`）、百家号（4:3 封面）、今日头条（16:9 封面）、大鱼号（UC/夸克，16:9 封面）、企鹅号（腾讯新闻/QQ浏览器，16:9 封面）与 B站新版图文/专栏（16:9 封面）；内置「AI 自主判断填写所有声明字段，仅在不确定或平台强制风控时打扰人类」原则，以及 `fetch_daily.py --keep-days 3` / `cleanup_old.py` 自动滚动清理过期 `.json`/`.md`/图片产物，零硬编码路径，克隆仓库即可移交给任意 Agent 执行定时日更。
+11. **修复上游测试套件失败项，全仓库核心单测 100% 通过**
+   - 修正 [test_xiaohongshu_uploader.py](./tests/test_xiaohongshu_uploader.py) 中与上传器源码不同步的超时断言（`2000` → `4000`），并补齐微信（16 项）、小红书（15 项）、抖音（9 项）、百家号图文（7 项）、今日头条图文（5 项）、快手图文（8 项）、企鹅号图文（5 项）、B站图文与 CLI（11 项）、日报 3 天自动清理（3 项）及浏览器 CLI 派发（17 项）等 96 项核心回归单测，避免换机部署验收时单测红灯。
+12. **跨机器迁移与团队复用友好**
    - `conf.py` 与 `cookies/` 严格忽略不入库，避免泄露账号会话和覆盖本机 Chrome 路径。
-   - 完整保留 19 个原平台发布 Skill + 新增 `toutiao-upload`、`qiehao-upload` 与 `ai-daily-roundup` Skill（共 22 个，位于 `skills/`），换机后可直接通过软链或复制接入 Antigravity / Claude Code / Codex / OpenClaw。
+   - 完整保留 19 个原平台发布 Skill（含已扩充图文/专栏能力的 `bilibili-upload`）+ 新增 `toutiao-upload`、`qiehao-upload` 与 `ai-daily-roundup` Skill（共 22 个，位于 `skills/`），换机后可直接通过软链或复制接入 Antigravity / Claude Code / Codex / OpenClaw。
 
 ### 实机验证进度
 
@@ -71,6 +75,7 @@
 | 快手 (`kuaishou`) | ✅ 已验证 | ✅ 已验证（7 张高密度 3:4 卡片/`N/31` 等待/500 字校验/`--notef`/作者声明/`--prepare-only`） | ✅ 已验证（**纯无头零手动点击**一次公开发表成功） | ✅ 新增 `sau kuaishou verify` 核验通过（状态：`已发布`） | 修复图文无限发布死循环、补齐作者声明/权限/`--prepare-only`/后台只读核验并消除冗余双 Cookie 校验 |
 | 大鱼号 (`dayu`) | ✅ 已验证（`wmid` 主体绑定） | ✅ 已验证（Markdown `--theme plain`/正文图/单封面/`AI生成`/无损哈希校验） | ✅ 已验证（**纯无头零手动点击**一次公开发表成功） | ✅ `sau dayu verify --result` 核验通过 | 实机验证 UC/夸克大鱼号全链路，补齐 `ai-daily-roundup` 无 `code`/`em` 适配规范 |
 | 企鹅号 (`qiehao`) | ✅ 已验证（自动落盘轮转 `omtoken`） | ✅ 已验证（Markdown/正文插图/自动单封面/分类/标签/10 项自主声明/支持 `--draft`） | ✅ 已验证（**纯无头零手动点击**自动确认「AI生成声明」一次发布成功） | ✅ 新增 `sau qiehao verify` 核验通过（状态：`审核中`） | 原仓库无企鹅号，本 Fork 从零实现完整 CLI + Skill + 解决 `omtoken` 轮转与素材声明弹窗 |
+| Bilibili 图文/专栏 (`bilibili`) | ✅ 已验证（独立 `_web.json` + UP主 `mid` 绑定） | ✅ 已验证（`read-editor` iframe / Markdown / 正文插图 / 16:9 封面裁剪 / AI 辅助创作声明） | ✅ 已验证（**纯无头零手动点击**一次公开发表成功） | ✅ 新增 `sau bilibili verify` 双接口合并核验通过（状态：`已发布`） | 原仓库仅支持 `biliup` 视频投稿，本 Fork 无侵入补齐新版图文/专栏全链路 |
 
 ### 换机快速部署（Linux / macOS）
 

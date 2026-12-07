@@ -1,6 +1,6 @@
 ---
 name: ai-daily-roundup
-description: 从 jiazhuangai.com 拉取昨日（北京时间）全部 AI 中文文章，按目标平台独立提示词（微信公众号、小红书图文、抖音图文、快手图文、百家号、今日头条、大鱼号、企鹅号）生成「昨日 AI 相关新内容」成稿与适配封面/卡片图，并衔接 sau CLI 发布。适用于日更定时任务、跨机器迁移或移交给其他 Agent 接手执行。
+description: 从 jiazhuangai.com 拉取昨日（北京时间）全部 AI 中文文章，按目标平台独立提示词（微信公众号、小红书图文、抖音图文、快手图文、百家号、今日头条、大鱼号、企鹅号、B站图文专栏）生成「昨日 AI 相关新内容」成稿与适配封面/卡片图，并衔接 sau CLI 发布。适用于日更定时任务、跨机器迁移或移交给其他 Agent 接手执行。
 license: MIT-0
 slug: social-auto-upload-ai-daily-roundup
 displayName: AI 日报多平台写作与分发
@@ -26,7 +26,7 @@ summary: 一份素材源 + 多平台差异化写作模板，从 jiazhuangai.com 
   - [小红书 3:4 卡片图文](references/platforms/xiaohongshu.md)（`sau xiaohongshu upload-note --draft` 半自动存草稿，防风控）
   - [抖音 3:4 卡片图文](references/platforms/douyin-note.md)（`sau douyin upload-note`）
   - [快手 3:4 卡片图文](references/platforms/kuaishou-note.md)（`sau kuaishou upload-note`）
-  - [头条号 / 百家号 / 大鱼号 / 企鹅号资讯流](references/platforms/feed-articles.md)（`sau baijiahao upload-article` / `sau toutiao upload-article` / `sau dayu upload-article` / `sau qiehao upload-article`）
+  - [头条号 / 百家号 / 大鱼号 / 企鹅号 / B站专栏资讯流](references/platforms/feed-articles.md)（`sau baijiahao upload-article` / `sau toutiao upload-article` / `sau dayu upload-article` / `sau qiehao upload-article` / `sau bilibili upload-article`）
 
 ## 标准执行工作流
 
@@ -89,7 +89,7 @@ python3 <SKILL_DIR>/scripts/fetch_daily.py --out-dir <OUT_DIR>/data
   --brand "小汪玩Ai" \
   --tags "标签1" "标签2" "标签3" "标签4"
 
-# 头条 / 大鱼号 / 正文插图 16:9 横版封面 (1280x720)
+# 头条 / 大鱼号 / 企鹅号 / B站专栏 / 正文插图 16:9 横版封面 (1280x720)
 <REPO>/.venv/bin/python <SKILL_DIR>/scripts/render_cover.py \
   --preset feed \
   --out <OUT_DIR>/drafts/<DATE>_feed_cover.png \

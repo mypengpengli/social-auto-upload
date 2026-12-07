@@ -1,6 +1,6 @@
-# 头条号 / 百家号 / 大鱼号资讯流写作模板（`feed-articles`）
+# 头条号 / 百家号 / 大鱼号 / 企鹅号 / B站专栏资讯流写作模板（`feed-articles`）
 
-适配命令：`sau baijiahao upload-article`（详见 `baijiahao-upload/SKILL.md`）、`sau toutiao upload-article`、`sau dayu upload-article`。
+适配命令：`sau baijiahao upload-article`（详见 `baijiahao-upload/SKILL.md`）、`sau toutiao upload-article`、`sau dayu upload-article`、`sau qiehao upload-article`、`sau bilibili upload-article`。
 
 ## 平台读者与调性
 - **读者画像**：泛科技、泛互联网与职场普通读者，在推荐信息流中刷到标题点进来，对纯学术术语耐心有限，最关心「**大厂出了什么新招、普通人/打工人能不能用、省了多少钱或时间**」。
@@ -99,4 +99,26 @@ sau qiehao upload-article \
 
 # 3. 后台只读核验（纯无头）
 sau qiehao verify --account main --title "昨日AI圈11大新动态" --type article
+```
+
+## B站新版图文 / 专栏发布与核验命令（已真机验证，全自动纯无头运行）
+
+> **说明**：B站网页端凭证存放在 `cookies/bilibili_<account>_web.json`（与 `biliup` 视频登录隔离）；标题 1–50 字（建议 ≤ 30 字），自定义封面使用 16:9 横图（`render_cover.py --preset feed`，1280×720），程序会自动在「选择封面的截取位置」弹窗点击「确定」并勾选「AI辅助创作声明」。
+
+```bash
+# 1. 检查网页端登录态（纯无头）
+sau bilibili web-check --account main
+
+# 2. 发布新版图文/专栏（纯无头，自动填标题、Markdown 正文与插图、16:9 自定义封面裁剪、勾选 AI 辅助创作声明）
+sau bilibili upload-article \
+  --account main \
+  --title "昨日AI圈11大动态：阿里开源低价模型，英伟达显存降近8倍" \
+  --content-file 2026-12-05_feed_昨日AI相关新内容.md \
+  --theme plain \
+  --cover 2026-12-05_feed_cover.png \
+  --ai-declaration \
+  --headless
+
+# 3. 后台只读核验（纯无头，合并 opus_id 与 cv_id）
+sau bilibili verify --account main --title "昨日AI圈11大动态"
 ```

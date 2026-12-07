@@ -64,3 +64,55 @@ sau bilibili upload-video \
 - `--tags` 使用逗号分隔
 - `--schedule` 走 `sau` 统一时间格式
 - 程序会自动准备和更新 `biliup`
+
+---
+
+## 网页端新版图文 / 专栏命令
+
+凭证独立保存在 `cookies/bilibili_<account>_web.json`（不覆盖 `biliup` 的 `bilibili_<account>.json`）。
+
+### 网页端扫码登录
+
+```bash
+sau bilibili web-login --account <account> [--timeout 600]
+```
+
+### 校验网页端登录态
+
+```bash
+sau bilibili web-check --account <account> [--headed]
+```
+
+- 返回 `valid` / `invalid`（退出码 `0` / `1`），并自动刷新落盘 Cookie。
+
+### 发布新版图文 / 专栏
+
+```bash
+sau bilibili upload-article \
+  --account <account> \
+  --title "<title>" \
+  --content-file <path.md|html|txt> \
+  [--theme plain|simple|warm|magazine|tech] \
+  [--cover <image-path>] \
+  [--topic "<topic-name>"] \
+  [--original] \
+  [--ai-declaration] \
+  [--visibility public|private] \
+  [--draft | --prepare-only] \
+  [--headless | --headed] \
+  [--debug] \
+  [--upload-timeout 60]
+```
+
+- 标题：1–50 字（建议 ≤ 30 字）。
+- 正文：支持 HTML / Markdown（配合 `--theme plain` 保留原生样式）/ TXT；文中本地图片按原位自动上传插入。
+- 封面：开启「自定义封面」后自动本地上传并在「选择封面的截取位置」弹窗中确认 16:9 裁剪。
+- 声明：`--original` 勾选「声明此文章为原创，未经授权禁止转载」；`--ai-declaration` 勾选「AI辅助创作声明」。
+
+### 只读核验图文管理
+
+```bash
+sau bilibili verify --account <account> [--title "<keyword>"] [--opus-id <id>] [--limit 20] [--headed]
+```
+
+- 只读访问 `member.bilibili.com/platform/upload-manager/opus`，合并 `/x/polymer/web-dynamic/v1/opus/creationlist` 与 `/x/article/creative/article/list`，输出包含 `opus_id`、`cv_id`、`status`、`pub_time`、`url`、`cv_url` 的结构化 JSON。
