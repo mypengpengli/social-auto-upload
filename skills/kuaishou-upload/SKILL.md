@@ -20,15 +20,16 @@ summary: 使用 sau 登录快手并发布视频或图文。
 
 | 功能 | 命令入口 | 说明 |
 | --- | --- | --- |
-| 快手登录 | `sau kuaishou login --account <name>` | 生成或刷新指定账号的 cookie |
+| 快手登录 | `sau kuaishou login --account <name>` | 生成或刷新指定账号的 cookie（支持最长 10 分钟等待与自动刷新二维码） |
 | cookie 校验 | `sau kuaishou check --account <name>` | 检查指定账号 cookie 是否有效 |
 | 视频上传 | `sau kuaishou upload-video ...` | 上传并发布快手视频 |
-| 图文上传 | `sau kuaishou upload-note ...` | 上传并发布快手图文 |
+| 图文上传 | `sau kuaishou upload-note ...` | 上传并发布快手图文（1–31 张图、3:4 推荐、`--notef`、500 字上限校验、`--declaration`、`--visibility`、`--prepare-only`） |
+| 后台核验 | `sau kuaishou verify --account <name>` | 只读核验快手创作者平台「作品管理」中的已发布/审核中作品与 `photo_id` |
 
 元数据约定：
 
 - 视频使用 `title + desc + tags`
-- 图文使用 `title + note + tags`
+- 图文在 2026 快手发布页只有单一「作品描述」框（上限 500 字，含换行与最多 3 个 `#话题`），使用 `--note` 或 `--notef`（`--title` 可选，仅在未传 `--note`/`--notef` 时兜底作为正文）
 
 ## 默认工作流
 
@@ -42,24 +43,22 @@ summary: 使用 sau 登录快手并发布视频或图文。
 - 使用 `sau kuaishou login --account <name>` 登录快手
 - 使用 `sau kuaishou check --account <name>` 校验 cookie 是否有效
 - 使用 `sau kuaishou upload-video ...` 上传快手视频
-- 使用 `sau kuaishou upload-note ...` 上传快手图文
+- 使用 `sau kuaishou upload-note ...` 上传快手图文（支持 `--notef`、`--declaration`、`--visibility`、`--prepare-only`）
+- 使用 `sau kuaishou verify --account <name> [--title ...] [--photo-id ...]` 只读核验后台作品状态
 
 ## 命令选择建议
 
 - 当用户需要新的 cookie，或现有 cookie 已失效时，使用 `login`
 - 当用户只需要确认 cookie 状态时，使用 `check`
 - 当用户要发布视频时，使用 `upload-video`
-- 当用户要发布图文时，使用 `upload-note`
+- 当用户要发布图文或预填检查时，使用 `upload-note`（预检加 `--prepare-only`）
+- 当用户要核实发布结果或超时排查时，先执行 `verify`，严禁盲目重发
 
 ## 仅填写、不发布
 
-`sau kuaishou upload-video` 和 `sau kuaishou upload-note` 会立即发布或定时发布，不提供“只填写表单”模式。
-
-- 用户明确要求发布时，继续使用上述 `sau` 命令。
-- 用户只要求准备发布表单、停在最终发布前供人工检查时，不要执行上述发布命令；可选择独立第三方项目 [kuaishou-fill](https://github.com/huiguyy/kuaishou-fill)。
-- 用户意图不明确时，先确认目标是“仅填写”还是“发布”。
-
-该替代项目不随本仓库安装，也不是 `sau kuaishou` 子命令。支持的内容类型、安装方式和限制以其文档为准。仅填写完成后只能报告“已填写，待人工确认”，不能报告“已发布”。
+- 图文支持原生 `--prepare-only`：会完成图片上传、`N/31` 就绪等待、描述与话题填入、作者声明与查看权限勾选，但在点击「发布」前停止（搭配 `--debug` 可在当前目录 `ks_debug/` 留存核对截图）。
+- `sau kuaishou upload-video` 目前仍为立即/定时发布；如仅需预填检查视频表单且不点发布，请先向用户说明确认。
+- 仅填写完成后只能报告“已填写，待人工确认”，不能报告“已发布”。
 
 ## 执行前检查
 

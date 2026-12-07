@@ -1,15 +1,20 @@
 """kuaishou 的命令参数与执行逻辑。"""
 from __future__ import annotations
+import json
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from uploader.ks_uploader.main import (
+    KUAISHOU_DECLARATION_LABELS,
+    KUAISHOU_MANAGE_STATUS_TABS,
     KUAISHOU_PUBLISH_STRATEGY_IMMEDIATE,
     KUAISHOU_PUBLISH_STRATEGY_SCHEDULED,
+    KUAISHOU_VISIBILITY_LABELS,
     KSNote,
     KSVideo,
     cookie_auth as kuaishou_cookie_auth,
     ks_setup,
+    verify_kuaishou_works,
 )
 from sau_commands.arguments import (
     SCHEDULE_FORMAT,
@@ -45,14 +50,44 @@ def register(platform_parsers):
     kuaishou_upload_video_parser.add_argument("--collection", default=None, help="Optional collection name to add the work into (must already exist)")
     add_runtime_flags(kuaishou_upload_video_parser)
 
-    kuaishou_upload_note_parser = kuaishou_actions.add_parser("upload-note", help="Upload one note to Kuaishou")
+    kuaishou_upload_note_parser = kuaishou_actions.add_parser("upload-note", help="Upload one note (图文) to Kuaishou")
     kuaishou_upload_note_parser.add_argument("--account", required=True, help="Kuaishou user-defined account_name")
-    kuaishou_upload_note_parser.add_argument("--images", required=True, nargs="+", type=existing_file_path, help="Image file paths")
-    kuaishou_upload_note_parser.add_argument("--title", required=True, help="Note title")
-    kuaishou_upload_note_parser.add_argument("--note", default="", help="Optional note content")
-    kuaishou_upload_note_parser.add_argument("--tags", default="", help="Comma-separated tags, such as tag1,tag2")
+    kuaishou_upload_note_parser.add_argument("--images", required=True, nargs="+", type=existing_file_path, help="Image file paths (1-31 images, 3:4 recommended)")
+    kuaishou_upload_note_parser.add_argument("--title", default="", help="Optional fallback title/caption (Kuaishou note has a single 500-char 作品描述 box)")
+    kuaishou_upload_note_parser.add_argument("--note", default="", help="Note description text (<=500 chars including tags)")
+    kuaishou_upload_note_parser.add_argument("--notef", "--note-file", dest="notef", type=existing_file_path, default=None, help="UTF-8 text file containing note description")
+    kuaishou_upload_note_parser.add_argument("--tags", default="", help="Comma-separated tags (up to 3), such as AI日报,开源大模型")
+    kuaishou_upload_note_parser.add_argument(
+        "--declaration",
+        default=None,
+        help=(
+            "Optional 作者声明: "
+            + ", ".join(f"{k}({v})" for k, v in KUAISHOU_DECLARATION_LABELS.items())
+            + ", or exact Chinese label"
+        ),
+    )
+    kuaishou_upload_note_parser.add_argument(
+        "--visibility",
+        choices=tuple(KUAISHOU_VISIBILITY_LABELS.keys()),
+        default="public",
+        help="查看权限: public(所有人可见) / friends(好友可见) / private(仅自己可见)",
+    )
     kuaishou_upload_note_parser.add_argument("--schedule", type=schedule_value, help=f"Schedule time in {schedule_help}")
+    kuaishou_upload_note_parser.add_argument("--prepare-only", action="store_true", help="Upload images and fill form without clicking Publish")
     add_runtime_flags(kuaishou_upload_note_parser)
+
+    kuaishou_verify_parser = kuaishou_actions.add_parser("verify", help="Read-only verify works in 快手作品管理")
+    kuaishou_verify_parser.add_argument("--account", required=True, help="Kuaishou user-defined account_name")
+    kuaishou_verify_parser.add_argument("--title", default=None, help="Substring to match against work caption/title")
+    kuaishou_verify_parser.add_argument("--photo-id", default=None, help="Exact Kuaishou photo_id to match")
+    kuaishou_verify_parser.add_argument(
+        "--status",
+        choices=tuple(KUAISHOU_MANAGE_STATUS_TABS.keys()),
+        default="all",
+        help="Work status tab to inspect (default: all)",
+    )
+    kuaishou_verify_parser.add_argument("--limit", type=int, default=20, help="Max items to return (default 20)")
+    add_runtime_flags(kuaishou_verify_parser)
 
 
 @dataclass(slots=True)
@@ -81,6 +116,9 @@ class KuaishouNoteUploadRequest:
     publish_strategy: str = KUAISHOU_PUBLISH_STRATEGY_IMMEDIATE
     debug: bool = True
     headless: bool = True
+    declaration: str | None = None
+    visibility: str = "public"
+    prepare_only: bool = False
 
 
 async def login_kuaishou_account(account_name: str, headless: bool = True) -> dict:
@@ -120,7 +158,7 @@ async def upload_kuaishou_video(request: KuaishouVideoUploadRequest) -> Path:
     return account_file
 
 
-async def upload_kuaishou_note(request: KuaishouNoteUploadRequest) -> Path:
+async def upload_kuaishou_note(request: KuaishouNoteUploadRequest) -> dict:
     account_file = resolve_account_file("kuaishou", request.account_name)
     is_ready = await ks_setup(str(account_file), handle=False)
     if not is_ready:
@@ -138,9 +176,33 @@ async def upload_kuaishou_note(request: KuaishouNoteUploadRequest) -> Path:
         publish_strategy=request.publish_strategy,
         debug=request.debug,
         headless=request.headless,
+        declaration=request.declaration,
+        visibility=request.visibility,
+        prepare_only=request.prepare_only,
+        skip_cookie_check=True,
     )
-    await app.main()
-    return account_file
+    result = await app.main()
+    return result or {"status": "prepared" if request.prepare_only else "published"}
+
+
+async def verify_kuaishou_account_works(
+    account_name: str,
+    *,
+    title_query: str | None = None,
+    photo_id: str | None = None,
+    status_tab: str = "all",
+    limit: int = 20,
+    headless: bool = True,
+) -> dict:
+    account_file = resolve_account_file("kuaishou", account_name)
+    return await verify_kuaishou_works(
+        str(account_file),
+        title_query=title_query,
+        photo_id=photo_id,
+        status_tab=status_tab,
+        limit=limit,
+        headless=headless,
+    )
 
 
 async def run(args):
@@ -156,6 +218,22 @@ async def run(args):
         is_valid = await check_kuaishou_account(args.account)
         print("valid" if is_valid else "invalid")
         return 0 if is_valid else 1
+
+    if args.action == "verify":
+        result = await verify_kuaishou_account_works(
+            args.account,
+            title_query=getattr(args, "title", None),
+            photo_id=getattr(args, "photo_id", None),
+            status_tab=getattr(args, "status", "all"),
+            limit=getattr(args, "limit", 20),
+            headless=getattr(args, "headless", True),
+        )
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        if not result.get("ok"):
+            return 1
+        if getattr(args, "title", None) or getattr(args, "photo_id", None):
+            return 0 if result.get("matched_count", 0) > 0 else 1
+        return 0
 
     publish_strategy = KUAISHOU_PUBLISH_STRATEGY_SCHEDULED if args.schedule else KUAISHOU_PUBLISH_STRATEGY_IMMEDIATE
 
@@ -178,19 +256,29 @@ async def run(args):
         return 0
 
     if args.action == "upload-note":
+        note_text = getattr(args, "note", "") or ""
+        notef_path = getattr(args, "notef", None)
+        if notef_path:
+            note_text = Path(notef_path).read_text(encoding="utf-8").strip()
         request = KuaishouNoteUploadRequest(
             account_name=args.account,
             image_files=parse_image_files(args.images),
-            title=args.title,
-            note=args.note,
+            title=getattr(args, "title", "") or "",
+            note=note_text,
             tags=parse_tags(args.tags),
             publish_date=args.schedule or 0,
             publish_strategy=publish_strategy,
             debug=args.debug,
             headless=args.headless,
+            declaration=getattr(args, "declaration", None),
+            visibility=getattr(args, "visibility", "public") or "public",
+            prepare_only=bool(getattr(args, "prepare_only", False)),
         )
-        await upload_kuaishou_note(request)
-        print(f"Kuaishou note upload submitted: {len(request.image_files)} images")
+        result = await upload_kuaishou_note(request)
+        if request.prepare_only:
+            print(f"Kuaishou note prepared (not published): {json.dumps(result, ensure_ascii=False)}")
+        else:
+            print(f"Kuaishou note upload submitted: {len(request.image_files)} images | {json.dumps(result, ensure_ascii=False)}")
         return 0
 
     raise RuntimeError(f"Unsupported Kuaishou action: {args.action}")

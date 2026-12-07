@@ -25,6 +25,7 @@ summary: 一份素材源 + 多平台差异化写作模板，从 jiazhuangai.com 
   - [微信公众号深度日刊](references/platforms/wechat.md)（`sau wechat upload-article`）
   - [小红书 3:4 卡片图文](references/platforms/xiaohongshu.md)（`sau xiaohongshu upload-note --draft` 半自动存草稿，防风控）
   - [抖音 3:4 卡片图文](references/platforms/douyin-note.md)（`sau douyin upload-note`）
+  - [快手 3:4 卡片图文](references/platforms/kuaishou-note.md)（`sau kuaishou upload-note`）
   - [头条号 / 百家号 / 大鱼号资讯流](references/platforms/feed-articles.md)（`sau baijiahao upload-article` / `sau toutiao upload-article` / `sau dayu upload-article`）
 
 ## 标准执行工作流
