@@ -12,6 +12,7 @@ from uploader.xiaohongshu_uploader.main import (
     XiaoHongShuNote,
     XiaoHongShuVideo,
     cookie_auth as xiaohongshu_cookie_auth,
+    open_xiaohongshu_draft_box,
     verify_xiaohongshu_note,
     xiaohongshu_setup,
 )
@@ -83,6 +84,24 @@ def register(platform_parsers):
     xiaohongshu_verify_parser.add_argument("--title", default=None, help="Title substring to match")
     xiaohongshu_verify_parser.add_argument("--note-id", default=None, help="Exact Xiaohongshu note ID to match")
     add_runtime_flags(xiaohongshu_verify_parser)
+
+    xiaohongshu_open_draft_parser = xiaohongshu_actions.add_parser(
+        "open-draft",
+        help="Open persistent Chrome profile directly at Xiaohongshu 草稿箱 so you can click publish manually",
+    )
+    xiaohongshu_open_draft_parser.add_argument("--account", required=True, help="Xiaohongshu user-defined account_name")
+    xiaohongshu_open_draft_parser.add_argument(
+        "--target",
+        choices=("image", "video"),
+        default="image",
+        help="Publish tab to open (default: image)",
+    )
+    xiaohongshu_open_draft_parser.add_argument(
+        "--timeout",
+        type=int,
+        default=600,
+        help="Max seconds to keep the draft window open (default: 600)",
+    )
 
 
 @dataclass(slots=True)
@@ -216,6 +235,16 @@ async def run(args):
         )
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0 if result.get("verified") else 1
+
+    if args.action == "open-draft":
+        account_file = resolve_account_file("xiaohongshu", args.account)
+        result = await open_xiaohongshu_draft_box(
+            account_file,
+            target=args.target,
+            timeout=args.timeout,
+        )
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
 
     publish_strategy = (
         XIAOHONGSHU_PUBLISH_STRATEGY_SCHEDULED if args.schedule else XIAOHONGSHU_PUBLISH_STRATEGY_IMMEDIATE

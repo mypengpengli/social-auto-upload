@@ -27,7 +27,7 @@
 2. **小红书（`sau xiaohongshu`）已通过真机登录 → 7 张高密度 3:4 轮播卡 + 原创声明 + 无头公开发表 → 后台 `verify` 全链路验证（原版 2026 实机发布失效）**
    - **修复 2026 版 `<xhs-publish-btn>` 阴影 DOM 发布按钮与无限死循环**：新版小红书将底部「发布 / 定时发布」封装进 closed Shadow DOM Web Component，原版 `button:has-text("发布")` 易命中页面隐藏节点并在 `while True:` 中无限卡死；本 Fork 优先穿透 `xhs-publish-btn >> button`、检查 `submit-disabled` 状态并采用有界等待与安全超时提示（[main.py](./uploader/xiaohongshu_uploader/main.py)）。
    - **修复原版硬编码空白「来源转载」声明的缺陷，补齐真正的「原创声明」与 6 项「内容类型声明」**：原版 `check_original_declaration` 无论用户意图如何都会去点「来源转载」并填写空字符串；现拆分为 `--original`（自动打开「原创声明」开关、精确勾选《原创声明须知》复选框并点击「声明原创」）与 `--declaration {none,ai,fiction,ad,self-shot,repost}` + `--repost-source`，并校验互斥关系，实现零手动弹窗点击。
-   - **补齐全图就绪等待、`--notef`、`--draft`、`--prepare-only` 与全新只读后台核验 `sau xiaohongshu verify`**：修复图片上传选择器（兼容 `.jpg,.jpeg,.png,.webp`）、等待全部 `N` 张预览图加载完成再填表避免丢图；支持 `--notef` 读取多段 UTF-8 正文文件、`--draft` 半自动填表后点击「暂存离开」存入草稿箱（2026 防风控推荐，由本人手动发布）与 `--prepare-only` 预填检查；新增 `sau xiaohongshu verify` 只读抓取创作者后台「笔记管理」接口（`/api/galaxy/v2/creator/note/user/posted`）输出结构化 JSON 确认作品 ID 与状态。
+   - **补齐全图就绪等待、`--notef`、持久化 `--draft`、`open-draft`、`--prepare-only` 与只读后台核验 `sau xiaohongshu verify`**：修复图片上传选择器（兼容 `.jpg,.jpeg,.png,.webp`）、等待全部 `N` 张预览图加载完成再填表避免丢图；支持 `--notef` 读取多段 UTF-8 正文文件与 `--prepare-only` 预填检查；实机定位小红书网页版「暂存离开」仅写入浏览器本地 `IndexedDB`（`draft-database-v1`、不同步手机 App），因此 `--draft` 改用持久化目录 `cookies/xiaohongshu_<account>_profile` 落盘并自动刷新校验 `草稿箱(≥1)`，配套新增 `sau xiaohongshu open-draft` 一键打开该桌面窗口供本人手点发布；新增 `sau xiaohongshu verify` 只读抓取创作者后台「笔记管理」接口（`/api/galaxy/v2/creator/note/user/posted`）输出结构化 JSON。
 3. **抖音（`sau douyin`）已通过真机登录 → 7 张高密度 3:4 轮播卡 + 自主声明 + 无头公开发表 → 创作者后台 `verify` 全链路验证（原版图文标题选择器失效）**
    - **修复 2026 抖音图文标题输入框选择器失效**：原版仅匹配 `input[placeholder*="填写作品标题"]`，但新版图文页 placeholder 已改为 `添加作品标题`，实机直接超时 120 秒失败；现统一兼容 `input[placeholder*="作品标题"]`（[main.py](./uploader/douyin_uploader/main.py)）。
    - **补齐图文自主声明、防遮挡与有界发布**：将 `_clear_blocking_overlays` 上提至基类，为 `upload-note` 补齐 `--declaration`（6 项实测官方单选声明自动勾选确认）、`--prepare-only`、`--note-file`、全部 `N/N` 张图片计数等待及有界提交等待（避免无限循环），并将扫码登录等待超时从 2 分钟延长至 10 分钟。
@@ -58,7 +58,7 @@
 10. **内置可跨机器迁移的多平台日更写作与高速并发编排 Skill（`skills/ai-daily-roundup`）**
    - 采用「**1 次素材抓取 + 统一反幻觉事实层 + 分平台独立写作提示词 + 高密度连续编号卡片渲染 + 3 天自动滚动清理 + 9 平台错峰并发编排**」架构，覆盖全部 9 个已真机验证平台：微信公众号（2.35:1）、小红书（`--draft` 草稿）/ 抖音 / 快手 3:4 高密度轮播套图（`--cards-json`）、百家号（4:3 封面）、今日头条（16:9 封面）、大鱼号（UC/夸克，16:9 封面）、企鹅号（腾讯新闻/QQ浏览器，16:9 封面）与 B站新版图文/专栏（16:9 封面）；内置并发 `check`/产图/字数红线机检、无头分批并发 + 有头错峰 + 并发 `verify` 实战手册（把 9 平台全量发布压至 ~4–5 分钟），零硬编码路径，克隆仓库即可移交给任意 Agent 执行定时日更。
 11. **修复上游测试套件失败项，全仓库核心单测 100% 通过**
-   - 修正 [test_xiaohongshu_uploader.py](./tests/test_xiaohongshu_uploader.py) 中与上传器源码不同步的超时断言（`2000` → `4000`），并补齐微信（16 项）、小红书（15 项）、抖音（9 项）、百家号图文（7 项）、今日头条图文（6 项）、快手图文（8 项）、企鹅号图文（5 项）、B站图文与 CLI（11 项）、日报 3 天自动清理（3 项）及浏览器 CLI 派发（17 项）等 97 项核心回归单测，避免换机部署验收时单测红灯。
+   - 修正 [test_xiaohongshu_uploader.py](./tests/test_xiaohongshu_uploader.py) 中与上传器源码不同步的超时断言（`2000` → `4000`），并补齐微信（16 项）、小红书（16 项）、抖音（9 项）、百家号图文（7 项）、今日头条图文（6 项）、快手图文（8 项）、企鹅号图文（5 项）、B站图文与 CLI（11 项）、日报 3 天自动清理（3 项）及浏览器 CLI 派发（17 项）等 98 项核心回归单测，避免换机部署验收时单测红灯。
 12. **跨机器迁移与团队复用友好**
    - `conf.py` 与 `cookies/` 严格忽略不入库，避免泄露账号会话和覆盖本机 Chrome 路径。
    - 完整保留 19 个原平台发布 Skill（含已扩充图文/专栏能力的 `bilibili-upload`）+ 新增 `toutiao-upload`、`qiehao-upload` 与 `ai-daily-roundup` Skill（共 22 个，位于 `skills/`），换机后可直接通过软链或复制接入 Antigravity / Claude Code / Codex / OpenClaw。

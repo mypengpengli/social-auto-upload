@@ -28,24 +28,27 @@
 3. **收藏引导 + 互动问题**：例如「完整 11 条按版块整理在图片卡片里了，建议先码住📌 你最想上手试哪一个？评论区聊聊～」
 4. **合规提醒**：不放外链、不导流微信私域、不写绝对化违禁词（如“全网最强”“第一神器”）；正文加标签总字数务必控制在 **≤ 900 字**（小红书硬上限 1000 字）。
 
-## 发布与半自动存草稿约定（防风控推荐默认 `--draft`）
+## 发布与半自动存草稿约定（防风控推荐默认 `--draft` + `open-draft`）
 
-小红书对云端脚本直接点击「发布」风控极严，因此日更**默认推荐半自动存草稿模式（`--draft`）**：由 `sau` 上传 7 张卡片图、填好标题/正文/话题/原创声明后自动点击「暂存离开」存入草稿箱，最后由创作者本人打开小红书草稿箱核对并手动点击发布（账号处于风控观察期时也可只产图产文推送到手机手发）。
+小红书对云端脚本直接点击「发布」风控极严，因此日更**默认推荐半自动存草稿模式（`--draft`）**。实测小红书网页版「草稿箱」**只保存在浏览器本地 `IndexedDB`（`draft-database-v1`），不会同步到手机 App**，因此 `sau xiaohongshu --draft` 会使用持久化浏览器目录 `cookies/xiaohongshu_<account>_profile` 留存草稿并刷新核验 `草稿箱(≥1)`；随后由本人通过 `sau xiaohongshu open-draft` 打开该窗口一键点发布。
 
 ```bash
 # 1. 检查登录态
 sau xiaohongshu check --account main
 
-# 2. 半自动存入小红书草稿箱（推荐默认，填好全部图文/声明后点「暂存离开」，由本人手动发布）
+# 2. 半自动存入持久化本地草稿箱（自动上传全部卡片、填标题/正文/话题/原创声明并核验 草稿箱(>=1)）
 sau xiaohongshu upload-note \
   --account main \
-  --images 01_cover.png 02_items_01_02.png 03_items_03_04.png 04_items_05_06.png 05_items_07_08.png 06_items_09_10.png 07_item_11_action.png \
-  --title "昨日AI新内容｜11条更新3个能直接用" \
+  --images 01_cover.png 02_items_01_02.png 03_items_03_04.png 04_items_05_06.png 05_items_07_08.png 06_items_09_10.png 07_items_11_12.png 08_summary_action.png \
+  --title "昨日AI新内容｜12条更新4个马上能用" \
   --notef note.txt \
   --tags AI日报,人工智能,开源大模型,AI工具,效率神器,科技资讯 \
   --original \
   --draft
 
-# 3. 后台只读核验已发布作品（仅在本人确认发布后按需调用）
+# 3. 在桌面打开持久化草稿箱窗口，自动展开草稿列表供本人手动点发布
+DISPLAY=:10.0 XAUTHORITY=/home/agentdesk/.Xauthority sau xiaohongshu open-draft --account main --timeout 600
+
+# 4. 后台只读核验已发布作品（仅在本人确认发布后按需调用）
 sau xiaohongshu verify --account main --title "昨日AI新内容" --headless
 ```

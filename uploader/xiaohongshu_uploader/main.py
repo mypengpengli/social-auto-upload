@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import json
 import os
 import re
 import time
@@ -47,6 +48,62 @@ async def _launch_xhs_browser(playwright: Playwright, *, headless: bool):
     if LOCAL_CHROME_PATH:
         return await playwright.chromium.launch(headless=headless, executable_path=LOCAL_CHROME_PATH)
     return await playwright.chromium.launch(headless=headless, channel="chromium")
+
+
+def resolve_xhs_profile_dir(account_file: str | Path) -> Path:
+    """将小红书 cookie 文件映射到同目录下的持久化浏览器配置目录，用于留存本地 IndexedDB 草稿箱。"""
+    p = Path(account_file).expanduser().resolve()
+    return p.parent / f"{p.stem}_profile"
+
+
+async def _sync_cookies_to_context(context, account_file: str | Path) -> None:
+    p = Path(account_file).expanduser().resolve()
+    if not p.is_file():
+        return
+    try:
+        state = json.loads(p.read_text(encoding="utf-8"))
+        cookies = state.get("cookies") if isinstance(state, dict) else None
+        if isinstance(cookies, list) and cookies:
+            await context.add_cookies(cookies)
+    except Exception as exc:
+        xiaohongshu_logger.warning(_msg("⚠️", f"向持久化浏览器同步 cookie 时忽略异常: {exc}"))
+
+
+async def _launch_xhs_persistent_context(
+    playwright: Playwright,
+    account_file: str | Path,
+    *,
+    headless: bool,
+):
+    """启动带持久化 user_data_dir 的 Chrome 上下文，避免关闭后丢失小红书网页版 IndexedDB 草稿箱。"""
+    profile_dir = resolve_xhs_profile_dir(account_file)
+    profile_dir.mkdir(parents=True, exist_ok=True)
+    kwargs: dict[str, Any] = {
+        "user_data_dir": str(profile_dir),
+        "headless": headless,
+        "permissions": ["geolocation"],
+        "viewport": {"width": 1440, "height": 1000},
+        "args": ["--no-sandbox"],
+    }
+    if LOCAL_CHROME_PATH:
+        kwargs["executable_path"] = LOCAL_CHROME_PATH
+    else:
+        kwargs["channel"] = "chromium"
+    context = await playwright.chromium.launch_persistent_context(**kwargs)
+    await _sync_cookies_to_context(context, account_file)
+    context = await set_init_script(context)
+    return context, profile_dir
+
+
+async def _read_xhs_draft_count(page: Page) -> int | None:
+    try:
+        body_txt = await page.inner_text("body")
+        match = re.search(r"草稿箱\s*\((\d+)\)", body_txt)
+        if match:
+            return int(match.group(1))
+    except Exception:
+        pass
+    return None
 
 
 def _build_xhs_creator_url(path: str) -> str:
@@ -233,6 +290,76 @@ async def cookie_auth(account_file):
             return False
         finally:
             await browser.close()
+
+
+async def open_xiaohongshu_draft_box(
+    account_file: str | Path,
+    *,
+    target: str = "image",
+    timeout: int = 600,
+) -> dict[str, Any]:
+    """用持久化浏览器配置打开小红书网页版创作者中心草稿箱，方便本人直接核对并手动点发布。"""
+    account_path = Path(account_file).expanduser().resolve()
+    if not account_path.is_file():
+        raise RuntimeError(f"cookie文件不存在，请先完成小红书登录: {account_path}")
+    if target not in ("image", "video"):
+        raise ValueError("target 必须为 image 或 video")
+
+    async with async_playwright() as playwright:
+        context, profile_dir = await _launch_xhs_persistent_context(
+            playwright, account_path, headless=False
+        )
+        try:
+            page = context.pages[0] if context.pages else await context.new_page()
+            publish_url = _build_xhs_creator_url(f"/publish/publish?from=homepage&target={target}")
+            await page.goto(publish_url, wait_until="domcontentloaded", timeout=45000)
+            await page.wait_for_timeout(3000)
+
+            draft_count = await _read_xhs_draft_count(page)
+            xiaohongshu_logger.info(
+                _msg("📂", f"已打开小红书持久化草稿箱窗口（草稿箱({draft_count if draft_count is not None else '?'})，目录: {profile_dir}）")
+            )
+            # 若草稿箱有稿件，自动帮用户点开「草稿箱(N)」列表
+            if draft_count and draft_count >= 1:
+                try:
+                    draft_tab = page.locator("div, span, button, a").filter(
+                        has_text=re.compile(r"^草稿箱\s*\(\d+\)$")
+                    ).first
+                    if await draft_tab.count():
+                        await draft_tab.click(force=True)
+                        await page.wait_for_timeout(1200)
+                        xiaohongshu_logger.info(_msg("👆", "已自动展开草稿箱列表，请在浏览器窗口中点开草稿并手动点击「发布」"))
+                except Exception:
+                    pass
+
+            published = False
+            deadline = time.monotonic() + max(10, int(timeout))
+            while time.monotonic() < deadline:
+                if page.is_closed():
+                    break
+                if "/publish/success" in page.url:
+                    published = True
+                    xiaohongshu_logger.success(_msg("🥳", f"检测到小红书手动发布成功: {page.url}"))
+                    await asyncio.sleep(2.0)
+                    break
+                await asyncio.sleep(1.0)
+
+            try:
+                await context.storage_state(path=str(account_path))
+            except Exception:
+                pass
+            return {
+                "success": True,
+                "published": published,
+                "draft_count": draft_count,
+                "profile_dir": str(profile_dir),
+                "url": "" if page.is_closed() else page.url,
+            }
+        finally:
+            try:
+                await context.close()
+            except Exception:
+                pass
 
 
 async def xiaohongshu_setup(
@@ -684,8 +811,8 @@ class XiaoHongShuBaseUploader(BaseVideoUploader):
             "请先执行 `sau xiaohongshu verify` 核对后台笔记管理，切勿盲目重发。"
         )
 
-    async def _save_draft(self, page: Page, *, kind_label: str, timeout: int = 25) -> str:
-        """点击「暂存离开」将图文/视频保存至小红书草稿箱，由创作者本人手动审核并点发布。"""
+    async def _save_draft(self, page: Page, *, kind_label: str, target: str = "image", timeout: int = 25) -> str:
+        """点击「暂存离开」将图文/视频保存至持久化本地 IndexedDB 草稿箱，并刷新复核草稿箱计数。"""
         btn = await self._find_publish_button(page, "暂存离开")
         if btn is None:
             fallback = page.locator("button").filter(has_text=re.compile(r"^暂存离开$")).last
@@ -697,26 +824,57 @@ class XiaoHongShuBaseUploader(BaseVideoUploader):
         await btn.click()
         xiaohongshu_logger.info(_msg("💾", f"已点击「暂存离开」，正在保存{kind_label}草稿"))
 
+        saved_toast_seen = False
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             toast = page.locator(".d-toast, .toast, [class*='toast']").filter(
-                has_text=re.compile(r"暂存|草稿|保存成功")
+                has_text=re.compile(r"保存成功|暂存成功|已保存|已存入草稿")
             ).first
             if await toast.count():
                 try:
                     if await toast.is_visible():
-                        xiaohongshu_logger.success(_msg("🥳", f"小红书{kind_label}已存入草稿箱，请由本人手动检查并发布"))
-                        await asyncio.sleep(1.0)
-                        return page.url
+                        saved_toast_seen = True
+                        break
                 except Exception:
                     pass
             if "/new/note-manager" in page.url or "/publish/draft" in page.url:
-                xiaohongshu_logger.success(_msg("🥳", f"小红书{kind_label}已存入草稿箱，请由本人手动检查并发布"))
-                return page.url
-            await asyncio.sleep(0.6)
+                saved_toast_seen = True
+                break
+            await asyncio.sleep(0.5)
 
-        xiaohongshu_logger.info(_msg("💾", f"已触发「暂存离开」（当前 URL: {page.url}），请前往小红书草稿箱确认并手动发布"))
-        return page.url
+        # 等待 IndexedDB (draft-database-v1) 落盘并刷新发布页核验草稿箱(N)
+        await asyncio.sleep(2.0)
+        verify_url = _build_xhs_creator_url(f"/publish/publish?from=homepage&target={target}")
+        draft_count: int | None = None
+        try:
+            await page.goto(verify_url, wait_until="domcontentloaded", timeout=30000)
+            await page.wait_for_timeout(3000)
+            draft_count = await _read_xhs_draft_count(page)
+        except Exception:
+            pass
+
+        profile_dir = resolve_xhs_profile_dir(self.account_file)
+        if draft_count is not None and draft_count >= 1:
+            xiaohongshu_logger.success(
+                _msg(
+                    "🥳",
+                    f"小红书{kind_label}已持久化存入本地草稿箱（草稿箱({draft_count})，目录: {profile_dir}），"
+                    "可运行 `sau xiaohongshu open-draft --account <name>` 打开窗口手动点发布",
+                )
+            )
+            return page.url
+        if saved_toast_seen:
+            xiaohongshu_logger.warning(
+                _msg(
+                    "⚠️",
+                    f"已捕获保存成功提示，但刷新后草稿箱计数为 {draft_count}（目录: {profile_dir}），请执行 `sau xiaohongshu open-draft` 检查",
+                )
+            )
+            return page.url
+
+        raise RuntimeError(
+            f"点击「暂存离开」后未检测到保存成功提示且草稿箱计数为 {draft_count}（当前 URL: {page.url}）"
+        )
 
 
 class XiaoHongShuVideo(XiaoHongShuBaseUploader):
@@ -893,7 +1051,7 @@ class XiaoHongShuVideo(XiaoHongShuBaseUploader):
             return
 
         if self.draft:
-            await self._save_draft(page, kind_label="视频")
+            await self._save_draft(page, kind_label="视频", target="video")
             return
 
         await self._submit_publish(page, kind_label="视频")
@@ -902,6 +1060,19 @@ class XiaoHongShuVideo(XiaoHongShuBaseUploader):
         xiaohongshu_logger.info(_msg("🧍", "小人先检查 cookie、视频文件、封面和发布时间"))
         await self.validate_upload_args()
         xiaohongshu_logger.info(_msg("🥳", "上传前检查通过"))
+        if self.draft:
+            context, _ = await _launch_xhs_persistent_context(
+                playwright, self.account_file, headless=self.headless
+            )
+            try:
+                page = context.pages[0] if context.pages else await context.new_page()
+                await self.upload_video_content(page)
+                await context.storage_state(path=self.account_file)
+                xiaohongshu_logger.success(_msg("🥳", "cookie 与持久化草稿配置已更新"))
+            finally:
+                await context.close()
+            return
+
         browser = await _launch_xhs_browser(playwright, headless=self.headless)
         context = await browser.new_context(
             permissions=["geolocation"],
@@ -1047,7 +1218,7 @@ class XiaoHongShuNote(XiaoHongShuBaseUploader):
             return
 
         if self.draft:
-            await self._save_draft(page, kind_label="图文")
+            await self._save_draft(page, kind_label="图文", target="image")
             return
 
         await self._submit_publish(page, kind_label="图文")
@@ -1056,6 +1227,19 @@ class XiaoHongShuNote(XiaoHongShuBaseUploader):
         xiaohongshu_logger.info(_msg("🧍", "小人先检查 cookie、图片和发布时间"))
         await self.validate_upload_args()
         xiaohongshu_logger.info(_msg("🥳", "图文上传前检查通过"))
+        if self.draft:
+            context, _ = await _launch_xhs_persistent_context(
+                playwright, self.account_file, headless=self.headless
+            )
+            try:
+                page = context.pages[0] if context.pages else await context.new_page()
+                await self.upload_note_content(page)
+                await context.storage_state(path=self.account_file)
+                xiaohongshu_logger.success(_msg("🥳", "cookie 与持久化草稿配置已更新"))
+            finally:
+                await context.close()
+            return
+
         browser = await _launch_xhs_browser(playwright, headless=self.headless)
         context = await browser.new_context(
             permissions=["geolocation"],
@@ -1190,3 +1374,73 @@ async def verify_xiaohongshu_note(
             }
         finally:
             await browser.close()
+
+
+async def open_xiaohongshu_draft_box(
+    account_file: str | Path,
+    *,
+    target: str = "image",
+    timeout: int = 600,
+) -> dict[str, Any]:
+    """用持久化浏览器配置打开小红书网页版创作者中心草稿箱，方便本人直接核对并手动点发布。"""
+    account_path = Path(account_file).expanduser().resolve()
+    if not account_path.is_file():
+        raise RuntimeError(f"cookie文件不存在，请先完成小红书登录: {account_path}")
+    if target not in ("image", "video"):
+        raise ValueError("target 必须为 image 或 video")
+
+    async with async_playwright() as playwright:
+        context, profile_dir = await _launch_xhs_persistent_context(
+            playwright, account_path, headless=False
+        )
+        try:
+            page = context.pages[0] if context.pages else await context.new_page()
+            publish_url = _build_xhs_creator_url(f"/publish/publish?from=homepage&target={target}")
+            await page.goto(publish_url, wait_until="domcontentloaded", timeout=45000)
+            await page.wait_for_timeout(3000)
+
+            draft_count = await _read_xhs_draft_count(page)
+            xiaohongshu_logger.info(
+                _msg("📂", f"已打开小红书持久化草稿箱窗口（草稿箱({draft_count if draft_count is not None else '?'})，目录: {profile_dir}）")
+            )
+            # 若草稿箱有稿件，自动帮用户点开「草稿箱(N)」列表
+            if draft_count and draft_count >= 1:
+                try:
+                    draft_tab = page.locator("div, span, button, a").filter(
+                        has_text=re.compile(r"^草稿箱\s*\(\d+\)$")
+                    ).first
+                    if await draft_tab.count():
+                        await draft_tab.click(force=True)
+                        await page.wait_for_timeout(1200)
+                        xiaohongshu_logger.info(_msg("👆", "已自动展开草稿箱列表，请在浏览器窗口中点开草稿并手动点击「发布」"))
+                except Exception:
+                    pass
+
+            published = False
+            deadline = time.monotonic() + max(10, int(timeout))
+            while time.monotonic() < deadline:
+                if page.is_closed():
+                    break
+                if "/publish/success" in page.url:
+                    published = True
+                    xiaohongshu_logger.success(_msg("🥳", f"检测到小红书手动发布成功: {page.url}"))
+                    await asyncio.sleep(2.0)
+                    break
+                await asyncio.sleep(1.0)
+
+            try:
+                await context.storage_state(path=str(account_path))
+            except Exception:
+                pass
+            return {
+                "success": True,
+                "published": published,
+                "draft_count": draft_count,
+                "profile_dir": str(profile_dir),
+                "url": "" if page.is_closed() else page.url,
+            }
+        finally:
+            try:
+                await context.close()
+            except Exception:
+                pass

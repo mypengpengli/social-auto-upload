@@ -414,6 +414,30 @@ class XiaohongshuUploaderTests(unittest.TestCase):
             self.assertTrue(args.draft)
             self.assertFalse(args.prepare_only)
 
+    def test_resolve_xhs_profile_dir_and_open_draft_cli(self):
+        import sau_cli
+
+        p = xhs_main.resolve_xhs_profile_dir("/tmp/cookies/xiaohongshu_main.json")
+        self.assertEqual(p.name, "xiaohongshu_main_profile")
+        self.assertEqual(p.parent.name, "cookies")
+
+        parser = sau_cli.build_parser()
+        od_args = parser.parse_args([
+            "xiaohongshu",
+            "open-draft",
+            "--account", "main",
+            "--target", "image",
+            "--timeout", "120",
+        ])
+        self.assertEqual(od_args.action, "open-draft")
+        self.assertEqual(od_args.target, "image")
+        self.assertEqual(od_args.timeout, 120)
+        with patch(
+            "sau_commands.xiaohongshu.open_xiaohongshu_draft_box",
+            new=AsyncMock(return_value={"success": True, "published": False, "draft_count": 1}),
+        ):
+            self.assertEqual(asyncio.run(sau_cli.dispatch(od_args)), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -24,9 +24,12 @@ summary: 使用 sau 登录小红书并发布视频或图文。
 | cookie 校验 | `sau xiaohongshu check --account <name>` | 检查指定账号 cookie 是否有效 |
 | 视频上传 | `sau xiaohongshu upload-video ...` | 上传并发布/存草稿小红书视频（支持 `--original`、`--declaration`、`--draft`、`--prepare-only`） |
 | 图文上传 | `sau xiaohongshu upload-note ...` | 上传并发布/存草稿小红书多图图文（支持 `--notef`、`--original`、`--declaration`、`--draft`、`--prepare-only`） |
+| 打开草稿箱 | `sau xiaohongshu open-draft --account <name>` | 用同一持久化 Chrome 配置目录打开桌面浏览器并自动展开「草稿箱(N)」，供本人手动点发布 |
 | 后台核验 | `sau xiaohongshu verify --account <name> [--title "<关键词>"]` | 只读查询「笔记管理」，核验作品是否进入已发布/审核中列表 |
 
-> **风控提示（2026 实测）**：小红书对云端脚本直接点击「发布」风控极严，主号强烈建议默认加 `--draft`（自动填完图片、正文、标签与声明后点击「暂存离开」存入草稿箱，由本人手动点发布），避免短时间高频发布或删帖重发。
+> **风控与草稿箱持久化提示（2026 实测）**：
+> - 小红书对云端脚本直接点击「发布」风控极严，主号强烈建议默认加 `--draft`（自动填完图片、正文、标签与声明后点击「暂存离开」存入草稿箱，由本人手动点发布）。
+> - **极其重要**：小红书网页版创作者中心的「草稿箱」**只存在浏览器本地 `IndexedDB`（`draft-database-v1`），不同步到手机 App 也不与其他 Chrome 配置互通**。因此 `--draft` 会自动把草稿持久化写入 `cookies/xiaohongshu_<account>_profile` 并刷新校验 `草稿箱(≥1)`；本人需要发布时请运行 `DISPLAY=:10.0 sau xiaohongshu open-draft --account <name>` 打开该持久化窗口直接点发布，切勿在普通浏览器或手机 App 里找网页版草稿。
 
 元数据与 AI 自主填表约定：
 

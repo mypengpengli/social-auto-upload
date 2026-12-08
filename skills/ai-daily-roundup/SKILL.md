@@ -160,6 +160,7 @@ wait
 - **B站点击「发布」偶发被吞**：勾选声明后需留 1.5s 防抖（已在源码固化）并自动识别「你的专栏已提交成功」弹窗直出 `cv_id`；若仍超时务必先 `sau bilibili verify` 核实，绝不盲重发。
 - **企鹅号单会话规则**：同一账号切勿同时开两个企鹅号浏览器进程，避免服务端轮转 `omtoken` 相互顶掉。
 - **大鱼号独立合规稿**：在写完通用 `*_feed_*.md` 后顺手生成一份去掉反引号和斜体的 `*_dayu_*.md`，39 秒直接过审。
+- **小红书网页草稿箱仅存本地 IndexedDB**：实测小红书网页版「暂存离开」只写入浏览器本地 `draft-database-v1`，**不会同步到手机 App**；`--draft` 已改用持久化目录 `cookies/xiaohongshu_<account>_profile` 留存并自动复核 `草稿箱(≥1)`，发完后运行 `DISPLAY=:10.0 sau xiaohongshu open-draft --account main` 即可在桌面弹出草稿箱供本人手动点发布。
 
 ## 定时任务与移交给其他 Agent 的启动指令示例
 
