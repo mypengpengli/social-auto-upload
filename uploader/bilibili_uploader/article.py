@@ -751,7 +751,16 @@ class BilibiliArticle:
             if "bilibili.com" not in resp.url or resp.request.method != "POST":
                 return
             lower = resp.url.lower()
-            if any(skip in lower for skip in ("log/web", "gaia", "ticket", "draft", "upload", "bfs")):
+            if any(skip in lower for skip in ("log/web", "gaia", "ticket", "upload", "bfs", "report")):
+                return
+            try:
+                data = await resp.json()
+            except Exception:
+                return
+            clean_url = resp.url.split("?")[0]
+            if self.debug:
+                bilibili_logger.info(_msg("📡", f"B站 POST 响应: {clean_url} -> code={data.get('code') if isinstance(data, dict) else '?'} msg={data.get('message') or data.get('msg') if isinstance(data, dict) else ''}"))
+            if "draft" in lower and not any(k in lower for k in ("publish", "submit", "create")):
                 return
             if any(
                 k in lower
@@ -761,18 +770,17 @@ class BilibiliArticle:
                     "opus/create",
                     "article/addup",
                     "article/create",
+                    "article/add",
+                    "opus/add",
                     "publish",
                     "submit",
                 )
             ):
-                try:
-                    data = await resp.json()
-                    publish_responses.append({"url": resp.url.split("?")[0], "data": data})
-                except Exception:
-                    pass
+                publish_responses.append({"url": clean_url, "data": data})
 
         page.on("response", _on_resp)
         try:
+            await page.wait_for_timeout(1500)
             pub_btn = ed_frame.locator("button.vui_button.vui_button--blue").filter(
                 has_text=re.compile(r"^发布$")
             ).first
