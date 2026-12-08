@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, patch
 import sau_cli
 from uploader.toutiao_uploader.article import (
     ToutiaoArticle,
+    _filter_toutiao_items,
     _summarize_toutiao_cell,
     parse_toutiao_declarations,
     validate_toutiao_title,
@@ -92,6 +93,19 @@ class ToutiaoArticleUnitTests(unittest.TestCase):
         self.assertEqual(summary["type"], "文章")
         self.assertEqual(summary["status_label"], "已发布")
         self.assertEqual(summary["url"], "https://www.toutiao.com/i7347693529893700131")
+
+    def test_filter_toutiao_items_by_content_type_and_title(self):
+        items = [
+            {"group_id": "1", "title": "昨日AI圈12条", "type": "文章"},
+            {"group_id": "2", "title": "昨日AI圈12条", "type": "微头条"},
+            {"group_id": "3", "title": "猫咪视频", "type": "视频"},
+        ]
+        arts = _filter_toutiao_items(items, content_type="article", title="昨日AI圈12条")
+        self.assertEqual([x["group_id"] for x in arts], ["1"])
+        vids = _filter_toutiao_items(items, content_type="video")
+        self.assertEqual([x["group_id"] for x in vids], ["3"])
+        all_items = _filter_toutiao_items(items, content_type="all", title="昨日AI圈12条")
+        self.assertEqual([x["group_id"] for x in all_items], ["1", "2"])
 
     def test_cli_parser_and_dispatch(self):
         with tempfile.TemporaryDirectory() as tmp:

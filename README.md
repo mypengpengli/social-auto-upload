@@ -38,8 +38,8 @@
    - **补齐回归单测**：新增 [test_baijiahao_article.py](./tests/test_baijiahao_article.py)（7 项单测），并配套 `render_cover.py --preset bjh`（4:3 `1200×900` 封面，避免 16:9 封面被 4:3 预览框裁字）。
 5. **今日头条（`sau toutiao`）从零新增完整平台支持并通过真机全链路验证（原版完全缺失今日头条）**
    - **全新实现 `sau toutiao` 四大命令（[session.py](./uploader/toutiao_uploader/session.py)、[article.py](./uploader/toutiao_uploader/article.py)、[toutiao.py](./sau_commands/toutiao.py)）**：支持 `login`（扫码/验证码/抖音登录 + 账号昵称绑定）、`check`、`upload-article`（2–30 字标题、ProseMirror 富文本粘贴、`.mp-ic-img-drawer` 段间插图与封面上传、7 项「作品声明」自主勾选、默认关闭「头条首发」防多平台误勾、微头条同步/广告开关、自动草稿 `--draft`、`--prepare-only` 及「预览并发布 → 确认发布」两步提交）与只读后台 `verify`。
-   - **实机攻克头条 `code=7050` 保存失败与自动草稿误判**：实测定位头条号 `/mp/agw/article/publish` 在无头模式下会返回 `code=7050（保存失败）`，因此 `upload-article` 默认采用有头模式（`--headed`），同时严格区分自动存草稿（`save=0`）与正式发布（`save=1`）响应；`check` 与 `verify` 保持纯无头。
-   - **配套独立 Skill 与单测**：新增 [skills/toutiao-upload/SKILL.md](./skills/toutiao-upload/SKILL.md) 与 [test_toutiao_article.py](./tests/test_toutiao_article.py)（5 项单测）。
+   - **实机攻克头条 `code=7050` 保存失败、自动草稿误判与 `verify` 子页超时**：实测定位头条号 `/mp/agw/article/publish` 在无头模式下会返回 `code=7050（保存失败）`，因此 `upload-article` 默认采用有头模式（`--headed`），同时严格区分自动存草稿（`save=0`）与正式发布（`save=1`）响应；`verify` 统一抓取全量作品接口再按 `content_type` 过滤（~11s 稳定返回）；`check` 与 `verify` 保持纯无头。
+   - **配套独立 Skill 与单测**：新增 [skills/toutiao-upload/SKILL.md](./skills/toutiao-upload/SKILL.md) 与 [test_toutiao_article.py](./tests/test_toutiao_article.py)（6 项单测）。
 6. **快手图文（`sau kuaishou upload-note` + `verify`）已通过真机登录 → 7 张高密度 3:4 轮播卡 + 作者声明 + 纯无头公开发表 → 后台 `verify` 全链路验证（原版图文存在无限死循环与缺字段问题）**
    - **修复 2026 快手图文编辑器与无限发布死循环（[main.py](./uploader/ks_uploader/main.py)）**：实测快手图文无独立标题框、仅有一个 500 字上限的 `#work-description-edit` 作品描述区；本 Fork 补齐 `--notef` UTF-8 多段正文文件读取、`--title` 可选兜底、500 字与 31 张图发前校验、`N/31` 全图上传完成等待、`_button-primary` 发布按钮精准定位与 45 秒有界提交等待（同时过滤 `publishInfo/snapshot/save` 防止提前退出），彻底消除原版 `while True:` 死循环与重复提交风险，并去掉单次上传中的冗余二次 `cookie_auth`、将扫码等待超时延长至 10 分钟。
    - **补齐 4 项「作者声明」、查看权限与 `--prepare-only`**：新增 `--declaration {ai,entertainment,personal,network,none}`（自动失焦编辑器、居中滚动并展开 Ant Design 下拉勾选 `内容为AI生成` 等官方声明）、`--visibility {public,friends,private}` 与 `--prepare-only` 预填检查。
@@ -55,10 +55,10 @@
    - **完全保留原有 `biliup` 视频链路，独立隔离网页端凭证（[web_session.py](./uploader/bilibili_uploader/web_session.py)、[article.py](./uploader/bilibili_uploader/article.py)、[bilibili.py](./sau_commands/bilibili.py)）**：网页端会话保存在 `cookies/bilibili_<account>_web.json`（强制 `locale="zh-CN"` 避免海外英文登录页），通过 `/x/web-interface/nav` 校验 UP主昵称与 `mid`，互不覆盖 `biliup` 凭证。
    - **适配 2026 版 B站创作中心 `read-editor` iframe 图文编辑器**：支持 1–50 字标题、TipTap/ProseMirror 富文本粘贴（HTML / Markdown `--theme plain` / TXT）、`upload_bfs` 正文原位插图等待、16:9 自定义封面上传并自动确认「选择封面的截取位置」裁剪弹窗、`--original`（原创声明）、`--ai-declaration`（AI辅助创作声明）、`--visibility`、`--topic`、`--draft`、`--prepare-only` 与纯无头提交（自动识别「你的专栏已提交成功」弹窗并回填 `cv_id`）。
    - **新增只读后台核验 `sau bilibili verify`**：访问创作中心「图文管理」并合并 `/x/polymer/web-dynamic/v1/opus/creationlist` 与 `/x/article/creative/article/list` 双接口按 `opus_id`/`cv_id` 去重互补，返回完整 `opus_id`、`cv_id`、发布状态、时间、阅读/点赞数与双链接；同步更新 [skills/bilibili-upload/SKILL.md](./skills/bilibili-upload/SKILL.md) 并新增 [test_bilibili_article.py](./tests/test_bilibili_article.py)（6 项单测）。
-10. **内置可跨机器迁移的多平台日更写作 Skill（`skills/ai-daily-roundup`）**
-   - 采用「**1 次素材抓取 + 统一反幻觉事实层 + 分平台独立写作提示词 + 高密度连续编号卡片渲染 + 3 天自动滚动清理**」架构，覆盖全部 9 个已真机验证平台：微信公众号（2.35:1）、小红书 / 抖音 / 快手 3:4 高密度轮播套图（`--cards-json`）、百家号（4:3 封面）、今日头条（16:9 封面）、大鱼号（UC/夸克，16:9 封面）、企鹅号（腾讯新闻/QQ浏览器，16:9 封面）与 B站新版图文/专栏（16:9 封面）；内置「AI 自主判断填写所有声明字段，仅在不确定或平台强制风控时打扰人类」原则，以及 `fetch_daily.py --keep-days 3` / `cleanup_old.py` 自动滚动清理过期 `.json`/`.md`/图片产物，零硬编码路径，克隆仓库即可移交给任意 Agent 执行定时日更。
+10. **内置可跨机器迁移的多平台日更写作与高速并发编排 Skill（`skills/ai-daily-roundup`）**
+   - 采用「**1 次素材抓取 + 统一反幻觉事实层 + 分平台独立写作提示词 + 高密度连续编号卡片渲染 + 3 天自动滚动清理 + 9 平台错峰并发编排**」架构，覆盖全部 9 个已真机验证平台：微信公众号（2.35:1）、小红书（`--draft` 草稿）/ 抖音 / 快手 3:4 高密度轮播套图（`--cards-json`）、百家号（4:3 封面）、今日头条（16:9 封面）、大鱼号（UC/夸克，16:9 封面）、企鹅号（腾讯新闻/QQ浏览器，16:9 封面）与 B站新版图文/专栏（16:9 封面）；内置并发 `check`/产图/字数红线机检、无头分批并发 + 有头错峰 + 并发 `verify` 实战手册（把 9 平台全量发布压至 ~4–5 分钟），零硬编码路径，克隆仓库即可移交给任意 Agent 执行定时日更。
 11. **修复上游测试套件失败项，全仓库核心单测 100% 通过**
-   - 修正 [test_xiaohongshu_uploader.py](./tests/test_xiaohongshu_uploader.py) 中与上传器源码不同步的超时断言（`2000` → `4000`），并补齐微信（16 项）、小红书（15 项）、抖音（9 项）、百家号图文（7 项）、今日头条图文（5 项）、快手图文（8 项）、企鹅号图文（5 项）、B站图文与 CLI（11 项）、日报 3 天自动清理（3 项）及浏览器 CLI 派发（17 项）等 96 项核心回归单测，避免换机部署验收时单测红灯。
+   - 修正 [test_xiaohongshu_uploader.py](./tests/test_xiaohongshu_uploader.py) 中与上传器源码不同步的超时断言（`2000` → `4000`），并补齐微信（16 项）、小红书（15 项）、抖音（9 项）、百家号图文（7 项）、今日头条图文（6 项）、快手图文（8 项）、企鹅号图文（5 项）、B站图文与 CLI（11 项）、日报 3 天自动清理（3 项）及浏览器 CLI 派发（17 项）等 97 项核心回归单测，避免换机部署验收时单测红灯。
 12. **跨机器迁移与团队复用友好**
    - `conf.py` 与 `cookies/` 严格忽略不入库，避免泄露账号会话和覆盖本机 Chrome 路径。
    - 完整保留 19 个原平台发布 Skill（含已扩充图文/专栏能力的 `bilibili-upload`）+ 新增 `toutiao-upload`、`qiehao-upload` 与 `ai-daily-roundup` Skill（共 22 个，位于 `skills/`），换机后可直接通过软链或复制接入 Antigravity / Claude Code / Codex / OpenClaw。

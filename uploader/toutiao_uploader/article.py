@@ -671,6 +671,25 @@ def _summarize_toutiao_cell(raw: dict[str, Any]) -> dict[str, Any] | None:
     }
 
 
+def _filter_toutiao_items(
+    items: list[dict[str, Any]],
+    *,
+    content_type: str = "all",
+    group_id: str | None = None,
+    title: str | None = None,
+) -> list[dict[str, Any]]:
+    matched = list(items)
+    if content_type == "article":
+        matched = [it for it in matched if "文章" in (it.get("type") or "") or it.get("type") == "草稿"]
+    elif content_type == "video":
+        matched = [it for it in matched if "视频" in (it.get("type") or "")]
+    if group_id:
+        matched = [it for it in matched if it.get("group_id") == str(group_id)]
+    if title:
+        matched = [it for it in matched if title in (it.get("title") or "")]
+    return matched
+
+
 async def verify_toutiao_content(
     account_file: str | Path,
     *,
@@ -685,12 +704,9 @@ async def verify_toutiao_content(
     if not resolved.is_file():
         raise FileNotFoundError(f"今日头条 cookie 不存在，请先运行 `sau toutiao login`: {resolved}")
 
-    if collection == "draft":
-        target_url = TOUTIAO_DRAFT_URL
-    elif content_type == "article":
-        target_url = TOUTIAO_CONTENT_ARTICLE_URL
-    else:
-        target_url = TOUTIAO_CONTENT_URL
+    # 2026 实测：/profile_v4/manage/content/article 子路由不总触发 mp_provider 列表接口；
+    # 统一进入 /profile_v4/manage/content/all 拦截全量作品后再按 content_type 过滤更稳且 ~12s 返回。
+    target_url = TOUTIAO_DRAFT_URL if collection == "draft" else TOUTIAO_CONTENT_URL
 
     captured: dict[str, Any] = {"feed": None, "drafts": None, "account_name": ""}
 
@@ -775,11 +791,12 @@ async def verify_toutiao_content(
                             if uname:
                                 captured["account_name"] = uname
 
-            matched = items
-            if group_id:
-                matched = [it for it in matched if it["group_id"] == str(group_id)]
-            if title:
-                matched = [it for it in matched if title in it["title"]]
+            matched = _filter_toutiao_items(
+                items,
+                content_type=content_type if collection != "draft" else "all",
+                group_id=group_id,
+                title=title,
+            )
 
             await context.storage_state(path=str(resolved))
             return {

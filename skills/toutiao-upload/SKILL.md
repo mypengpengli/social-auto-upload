@@ -45,7 +45,11 @@ DISPLAY=:10.0 XAUTHORITY=/home/agentdesk/.Xauthority sau toutiao upload-article 
 sau toutiao verify --account main --title "昨日AI圈11大动态" --type article
 ```
 
-> **实机注意**：头条号 `/mp/agw/article/publish` 在无头浏览器模式下会返回 `code=7050（保存失败）`，因此 `upload-article` 已默认使用有头模式（`--headed`）；`check` 与 `verify` 仍可纯无头运行。Markdown 推荐使用 `--theme plain`，能保留头条原生红斜杠大标题排版。
+> **实机注意**：
+> - 头条号 `/mp/agw/article/publish` 在无头浏览器模式下会返回 `code=7050（保存失败）`，因此 `upload-article` 已默认使用有头模式（`--headed`）；`check` 与 `verify` 仍可纯无头运行。
+> - 多平台批量发文时，头条 `upload-article` 建议避开与多个无头 Chrome 高负载同时抢占资源（也勿与微信公众号同时开有头窗口抢桌面焦点），错峰单跑可避免正文插图超时。
+> - `sau toutiao verify` 已统一访问「全部作品」接口再按 `--type` 过滤（`article`/`video`/`all` 均约 11 秒稳定返回，不再受 `/manage/content/article` 子页接口延迟影响）。
+> - Markdown 推荐使用 `--theme plain`，能保留头条原生红斜杠大标题排版。
 
 ### 关键参数与 AI 自主判断原则
 
