@@ -1,124 +1,71 @@
-# 头条号 / 百家号 / 大鱼号 / 企鹅号 / B站专栏资讯流写作模板（`feed-articles`）
+# 头条号 / 百家号 / 大鱼号 / 企鹅号 / B站专栏资讯流写作模板（`feed-articles` v2.0 痛点干货版）
 
-适配命令：`sau baijiahao upload-article`（详见 `baijiahao-upload/SKILL.md`）、`sau toutiao upload-article`、`sau dayu upload-article`、`sau qiehao upload-article`、`sau bilibili upload-article`。
+适配命令：`sau baijiahao upload-article`、`sau toutiao upload-article`、`sau dayu upload-article`、`sau qiehao upload-article`、`sau bilibili upload-article`。
 
 ## 平台读者与调性
-- **读者画像**：泛科技、泛互联网与职场普通读者，在推荐信息流中刷到标题点进来，对纯学术术语耐心有限，最关心「**大厂出了什么新招、普通人/打工人能不能用、省了多少钱或时间**」。
-- **核心调性**：通俗直白、节奏明快、先抛结果再解释；所有专业黑话必须顺手翻译成大白话（如把 `KV 缓存` 解释为“模型记住前面画面的显存开销”，把 `Apache 2.0` 解释为“免费开源、能直接商用”）。
+- **读者画像**：泛科技、职场打工人、效率工具爱好者与数码玩家，刷信息流决定点不点开只要 **0.5 秒**；对学术缩写毫无耐心，最关心「**到底帮我省了什么事/多少钱、能不能免费用、有没有大坑**」。
+- **核心调性**：痛点切入、大白话聊天、节奏利落、短段分明（每段不超过 3 行），**严禁把 11 篇铺成 4,000 字流水账**！
 
-## 字段与配图约束
-- **标题**：18–32 字（百家号支持 2–64 字，头条号一般 ≤ 30 字），抓大厂名 + 强体感数字 + 悬念/对比，避免堆砌一串英文型号（例：`昨日AI圈11大新动态：阿里开源低价新模型，英伟达视频显存降近8倍`）。正文原稿开头**不要重复写 `# H1` 标题**，以免在编辑器里出现双标题。
-- **封面**：
-  - 百家号单图封面预览为 **4:3**，推荐使用 `render_cover.py --preset bjh`（1200×900），避免 16:9 横图左右边缘文字被 4:3 裁剪框切字；
-  - 头条号 / 大鱼号 / 正文插图使用 16:9 高清横图（`render_cover.py --preset feed`，1280×720）。
-- **段落节奏**：每段 **不超过 3–4 行**，多用加粗小标题与短句，避免大段密密麻麻的纯文字墙。
+## 标题与封面约束（v2.0 痛点干货风）
+- **彻底禁用旧前缀**：严禁以「昨日AI圈XX大新动态」开头！
+- **标题长度**：
+  - 百家号 / 大鱼号 / 企鹅号（5–50 加权字）：约 24–38 字，例：`AI改图连修8遍终于不换脸了！写代码还能省72%，昨天这3个新工具真香`
+  - 今日头条 / B站专栏（**严格 ≤ 30 字**）：例：`AI改图8遍不换脸！写代码省72%，这3个新工具真香`
+- **正文开头禁止 `# H1`**：防止信息流编辑器出现双标题。
+- **封面（`--theme poster` 浅底大字报风）**：
+  - 百家号：`render_cover.py --preset bjh --theme poster`（4:3 1200×900，防裁字）
+  - 头条 / 大鱼 / 企鹅 / B站 / 正文首图：`render_cover.py --preset feed --theme poster`（16:9 1280×720）
 
-## 正文结构（目标 1,400–2,400 字）
-1. **开篇 3 行直接抛看点**：一句话概括昨天 AI 圈最热闹的 2–3 件大事，直接留住信息流读者。
-2. **重点领读（挑最贴近大众/大厂的 3–4 条稍微展开）**：用生活化类比讲清为什么值得关注、普通人或中小团队用起来有什么门槛。
-3. **其余版块一句话速览（保证当日全部文章覆盖，不注水）**：按「图像生成与 3D 空间」「语音与视觉开源工具」「具身机器人与生物 AI」合并为 3 个大块，每条控制在 80–130 字，说清「谁发的 + 干啥用 + 有啥限制」。
-4. **结尾互动与合规**：用接地气的问题引导评论（如“这些新工具里，你最期待哪个先用进自己的工作流？”）；严禁放外部跳转链接、微信号或夸大诱导词，注明整理自 `jiazhuangai.com` 对应日期报道。
+## 正文结构（目标 1,100–1,600 字，极速高完读！）
+1. **开篇 1 句直切重点（15–35 字，严禁冗长套话）**：不要每天复读「昨天 AI 圈连发 N 条，大半离普通人太远……」，直接一句干净领起（例：`帮你筛了昨日 AI 圈最值得关注的 3 个实用更新，其余动态放文末一句话速览。`）或直接抛出头号看点。
+2. **文首 16:9 痛点大字报封面**：`![封面图](<DATE>_feed_cover.png)`
+3. **Top 3 重点精讲（每条 230–320 字）**：用生活化大白话讲透「以前多烦 → 现在怎么解决（带关键体感数字）→ 怎么免费/低成本上手 → 哪些人别踩坑」。
+4. **顺带一提：另外 N 条一句话听个响（每条 1 句，45–70 字）**：保证当日全部文章 1 篇不漏，直给「谁 + 干啥 + 真实门槛/劝退点」。
+5. **低门槛扣数字互动 + 合规说明**：用「① / ② / ③ 你最想先试哪个？评论区扣个数字」拉动评论；不放任何外链和违禁词，注明整理自 `jiazhuangai.com` 对应日期报道。
 
-## 百家号发布与核验命令（已真机验证）
+## 大鱼号独立合规稿提醒（必守白名单）
+写完 `*_feed_*.md` 后同步派生 `*_dayu_*.md`：
+- **严禁任何反引号 `` ` `` 与单星号斜体 `*em*`**（英文型号/参数直接写纯文本或中文引号）；
+- 文末来源说明必须用引用块 `> 注：...`；
+- 文中第 1 张图为 16:9 `*_feed_cover.png`（配合 `--cover-indices 1`）。
 
-```bash
-# 1. 检查登录态
-sau baijiahao check --account main
-
-# 2. 发布图文文章（自动粘贴 Markdown 排版、上传正文图、上传 4:3 封面并勾选 AI 声明）
-sau baijiahao upload-article \
-  --account main \
-  --title "昨日AI圈11大新动态：阿里开源低价新模型，英伟达视频显存降近8倍" \
-  --content-file 2026-12-05_feed_昨日AI相关新内容.md \
-  --theme simple \
-  --cover 2026-12-05_bjh_cover.png \
-  --ai-declaration
-
-# 3. 后台只读核验
-sau baijiahao verify --account main --title "昨日AI圈11大新动态" --type news
-```
-
-## 今日头条发布与核验命令（已真机验证）
+## 五大平台发布与核验命令（已真机验证）
 
 ```bash
-# 1. 检查登录态（无头）
-sau toutiao check --account main
+# 1. 百家号（默认无头，不传 --headless；4:3 封面）
+sau baijiahao upload-article --account main \
+  --title "<24-38字痛点干货标题>" \
+  --content-file <DATE>_feed_昨日AI相关新内容.md \
+  --theme simple --cover <DATE>_bjh_cover.png --ai-declaration
+sau baijiahao verify --account main --title "<标题前8-12字关键词>" --type news
 
-# 2. 发布图文文章（默认有头防 code=7050；标题 <= 30 字，--theme plain 保留头条原生排版，AI 自主勾选作品声明，不误勾「头条首发」）
-DISPLAY=:10.0 XAUTHORITY=/home/agentdesk/.Xauthority sau toutiao upload-article \
-  --account main \
-  --title "昨日AI圈11大动态：阿里开源低价模型，英伟达显存降近8倍" \
-  --content-file 2026-12-05_feed_昨日AI相关新内容.md \
-  --theme plain \
-  --cover 2026-12-05_feed_cover.png \
-  --declarations ai
+# 2. 今日头条（有头防 code=7050；标题 <= 30 字；绝不勾 --first-publish）
+DISPLAY=:10.0 XAUTHORITY=/home/agentdesk/.Xauthority sau toutiao upload-article --account main \
+  --title "<=30字痛点干货标题" \
+  --content-file <DATE>_feed_昨日AI相关新内容.md \
+  --theme plain --cover <DATE>_feed_cover.png --declarations ai
+sau toutiao verify --account main --title "<标题关键词>" --type article
 
-# 3. 后台只读核验（无头）
-sau toutiao verify --account main --title "昨日AI圈11大动态" --type article
-```
-
-## 大鱼号发布与核验命令（已真机验证，全自动纯无头运行）
-
-> **大鱼号 Markdown 格式白名单提醒（实机踩坑）**：`sau dayu upload-article` 发前严格校验 HTML 标签白名单，**不允许行内反引号代码（`code`）与斜体（`em`）**。写大鱼号稿件时，英文参数名/协议名请直接写纯文本或中文引号，文末来源注明用引用块 `> 注：...`（不要用 `*注：...*`）；`--theme plain` 可保留大鱼号原生竖线二级标题，且自动通过 `text_sha256` / `structure_sha256` 无损校验。
-
-```bash
-# 1. 检查登录态与主体绑定（无头）
-sau dayu check --account main
-
-# 2. 发布图文文章（纯无头，--cover-indices 1 取正文第 1 张 16:9 封面图，AI 自主选「AI生成」来源）
-sau dayu upload-article \
-  --account main \
-  --title "昨日AI圈11大新动态：阿里开源低价新模型，英伟达视频显存降近8倍" \
-  --content-file 2026-12-05_dayu_昨日AI相关新内容.md \
-  --theme plain \
-  --source AI生成 \
-  --cover-indices 1 \
-  --headless
-
-# 3. 只读核验原作品状态（按结果文件或 content_id 查询）
+# 3. 大鱼号（纯无头；不传 --result，取 stdout result_file 做 verify）
+sau dayu upload-article --account main \
+  --title "<24-38字痛点干货标题>" \
+  --content-file <DATE>_dayu_昨日AI相关新内容.md \
+  --theme plain --source AI生成 --cover-indices 1 --headless
 sau dayu verify --account main --result <result_file.json> --timeout 60 --headless
-```
 
-## 企鹅号发布与核验命令（已真机验证，全自动纯无头运行）
+# 4. 企鹅号（纯无头；单会话不可并发；4 标签各 <= 8 字）
+sau qiehao upload-article --account main \
+  --title "<24-38字痛点干货标题>" \
+  --content-file <DATE>_feed_昨日AI相关新内容.md \
+  --theme plain --cover <DATE>_feed_cover.png \
+  --category 科技 --tags "AI工具,科技资讯,人工智能,效率神器" \
+  --declaration ai-assist --headless
+sau qiehao verify --account main --title "<标题关键词>" --type article --limit 5
 
-```bash
-# 1. 检查登录态（纯无头，自动回写轮转后的 omtoken）
-sau qiehao check --account main
-
-# 2. 发布图文文章（纯无头，自动填写标题、Markdown 正文与插图、单图封面、分类、标签与自主声明，并自动确认「AI生成声明」素材弹窗）
-sau qiehao upload-article \
-  --account main \
-  --title "昨日AI圈11大新动态：阿里开源低价新模型，英伟达视频显存降近8倍" \
-  --content-file 2026-12-05_feed_昨日AI相关新内容.md \
-  --theme plain \
-  --cover 2026-12-05_feed_cover.png \
-  --category 科技 \
-  --tags "AI日报,开源大模型,科技资讯,人工智能" \
-  --declaration ai-assist \
-  --headless
-
-# 3. 后台只读核验（纯无头）
-sau qiehao verify --account main --title "昨日AI圈11大新动态" --type article
-```
-
-## B站新版图文 / 专栏发布与核验命令（已真机验证，全自动纯无头运行）
-
-> **说明**：B站网页端凭证存放在 `cookies/bilibili_<account>_web.json`（与 `biliup` 视频登录隔离）；标题 1–50 字（建议 ≤ 30 字），自定义封面使用 16:9 横图（`render_cover.py --preset feed`，1280×720），程序会自动在「选择封面的截取位置」弹窗点击「确定」并勾选「AI辅助创作声明」。
-
-```bash
-# 1. 检查网页端登录态（纯无头）
-sau bilibili web-check --account main
-
-# 2. 发布新版图文/专栏（纯无头，自动填标题、Markdown 正文与插图、16:9 自定义封面裁剪、勾选 AI 辅助创作声明）
-sau bilibili upload-article \
-  --account main \
-  --title "昨日AI圈11大动态：阿里开源低价模型，英伟达显存降近8倍" \
-  --content-file 2026-12-05_feed_昨日AI相关新内容.md \
-  --theme plain \
-  --cover 2026-12-05_feed_cover.png \
-  --ai-declaration \
-  --headless
-
-# 3. 后台只读核验（纯无头，合并 opus_id 与 cv_id）
-sau bilibili verify --account main --title "昨日AI圈11大动态"
+# 5. B站图文/专栏（纯无头；标题建议 <= 30 字；16:9 封面）
+sau bilibili upload-article --account main \
+  --title "<=30字痛点干货标题" \
+  --content-file <DATE>_feed_昨日AI相关新内容.md \
+  --theme plain --cover <DATE>_feed_cover.png --ai-declaration --headless
+sau bilibili verify --account main --title "<标题关键词>" --limit 5
 ```
