@@ -3,9 +3,10 @@ from __future__ import annotations
 import json
 from uploader.wechat_uploader.article import WechatArticle
 from uploader.wechat_uploader.constants import WECHAT_CREATION_SOURCES, WECHAT_ORIGINALITY
+from uploader.wechat_uploader.note import WechatNote
 from uploader.wechat_uploader.session import check_wechat_account, login_wechat_account
 from sau_commands.arguments import (
-    add_runtime_flags, existing_file_path, resolve_account_file,
+    add_runtime_flags, existing_file_path, parse_image_files, parse_tags, resolve_account_file,
 )
 
 
@@ -46,6 +47,25 @@ def register(platform_parsers):
     # 公众号填表与扫码验证需要可见窗口，默认有头；可显式 --headless 关闭。
     wechat_article.set_defaults(headless=False)
 
+    wechat_note = wechat_actions.add_parser("upload-note", help="发布微信公众号贴图（小绿书 / 多图短图文，createType=8）")
+    wechat_note.add_argument("--account", required=True, help="本地会话别名")
+    wechat_note.add_argument("--images", required=True, nargs="+", type=existing_file_path,
+                             help="1–20 张图片路径（推荐 3:4 竖版卡片，按顺序上传，第 1 张作封面）")
+    wechat_note.add_argument("--title", required=True, help="贴图标题，最多 20 字")
+    wechat_note.add_argument("--note", default="", help="可选正文描述文本")
+    wechat_note.add_argument("--notef", "--note-file", dest="notef", type=existing_file_path,
+                             help="从 UTF-8 文本文件读取正文描述")
+    wechat_note.add_argument("--tags", default="", help="逗号分隔的话题标签，如 AI工具,效率神器（自动转为 #标签 附在文末）")
+    wechat_note.add_argument("--creation-source", choices=WECHAT_CREATION_SOURCES, default="none",
+                             help="创作来源声明：none(无需声明)/ai/media/fiction/personal/medical/investment")
+    wechat_note.add_argument("--no-broadcast", action="store_true",
+                             help="发表但不群发通知；默认开启群发")
+    wechat_note.add_argument("--prepare-only", action="store_true", help="仅上传并填写核对，不点击发表")
+    wechat_note.add_argument("--qr-timeout", type=int, default=600,
+                             help="等待管理员扫码验证的秒数")
+    add_runtime_flags(wechat_note)
+    wechat_note.set_defaults(headless=False)
+
 
 async def run(args):
     """执行本平台命令；发布结果由平台实现核验。"""
@@ -56,6 +76,23 @@ async def run(args):
         valid = await check_wechat_account(account_file, args.headless)
         print("valid" if valid else "invalid")
         return 0 if valid else 1
+    elif args.action == "upload-note":
+        note_file = getattr(args, "notef", None)
+        note_text = note_file.read_text(encoding="utf-8").strip() if note_file else (args.note or "")
+        app = WechatNote(
+            images=parse_image_files(args.images),
+            title=args.title,
+            account_file=account_file,
+            note=note_text,
+            tags=parse_tags(args.tags),
+            creation_source=args.creation_source,
+            broadcast=not args.no_broadcast,
+            prepare_only=args.prepare_only,
+            headless=args.headless,
+            debug=args.debug,
+            qr_timeout=args.qr_timeout,
+        )
+        result = await app.main()
     else:
         app = WechatArticle(
             title=args.title, content_file=args.content_file, account_file=account_file,

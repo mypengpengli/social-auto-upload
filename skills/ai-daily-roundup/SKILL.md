@@ -28,11 +28,11 @@ summary: 一份素材源 + 反幻觉事实层 + 痛点干货风「Top 3 精讲 +
   - 单图封面：`wechat`（2.35:1）、`bjh`（4:3）、`feed`（16:9），支持 `==关键词==` 荧光高亮与 `--kicker` 痛点短标；
   - 5 张清爽 3:4 轮播套图（`--cards-json`，`"theme": "poster"`）：图 1 `poster_cover`（大字痛点封面 + Top 3 剧透）+ 图 2–4 `spotlight`（1 页只讲 1 个 Top 狠货）+ 图 5 `quick_roundup`（其余条目一句话听个响 + 扣数字互动卡）。
 - `<SKILL_DIR>/references/platforms/`：各平台独立写作提示词模板：
-  - [微信公众号痛点精筛长文](references/platforms/wechat.md)（`sau wechat upload-article`，默认 `--no-broadcast` 不群发）
+  - [微信公众号长文 + 贴图（小绿书）](references/platforms/wechat.md)（`sau wechat upload-article` + `sau wechat upload-note`，均默认 `--no-broadcast` 不群发）
   - [小红书 5 张大字报清爽图文](references/platforms/xiaohongshu.md)（`sau xiaohongshu upload-note --draft` + `open-draft`）
   - [抖音 5 张大字报清爽图文](references/platforms/douyin-note.md)（`sau douyin upload-note`）
   - [快手 5 张大字报清爽图文](references/platforms/kuaishou-note.md)（`sau kuaishou upload-note`）
-  - [头条号 / 百家号 / 大鱼号 / 企鹅号 / B站专栏资讯流](references/platforms/feed-articles.md)
+  - [头条号（微头条多图） / 百家号 / 大鱼号 / 企鹅号 / B站专栏](references/platforms/feed-articles.md)
 
 ## 标准执行工作流
 
@@ -106,21 +106,26 @@ python3 <SKILL_DIR>/scripts/fetch_daily.py --out-dir <OUT_DIR>/data
 
 | 平台 | 标题上限 | 正文 / 摘要 / 特殊红线 |
 | --- | --- | --- |
-| 微信公众号 (`wechat`) | ≤ 64 字 | 摘要 80–118 字、作者 ≤ 8 字；正文 1,500–2,200 字不含外链（放 `--origin-url`）；默认 `--no-broadcast` |
-| 小红书图文 (`xiaohongshu`) | **≤ 20 字** | 5 张 `poster` 清爽卡；正文 300–550 字（正文 + 6 标签 ≤ 900）；默认 `--original --draft` + `open-draft` |
-| 抖音图文 (`douyin`) | **≤ 20 字** | 5 张 `poster` 清爽卡；正文 350–600 字（正文 + 5 标签 ≤ 1000） |
+| 微信公众号长文 (`wechat upload-article`) | ≤ 64 字 | 摘要 80–118 字、作者 ≤ 8 字；正文 1,500–2,200 字不含外链（放 `--origin-url`）；默认 `--no-broadcast` |
+| 微信公众号贴图 (`wechat upload-note`) | **≤ 20 字** | 复用 5 张 `poster` 卡片；正文 + 6 标签 ≤ 1000 字（避开连续「图一」防被自动转引用标）；默认 `--no-broadcast` |
+| 小红书图文 (`xiaohongshu`) | **≤ 20 字** | 5 张 `poster` 清爽卡；正文 280–480 字（正文 + 6 标签 ≤ 900）；默认 `--original --draft` + `open-draft` |
+| 抖音图文 (`douyin`) | **≤ 20 字** | 5 张 `poster` 清爽卡；正文 300–500 字（正文 + 5 标签 ≤ 1000） |
 | 快手图文 (`kuaishou`) | **无独立标题** | 5 张 `poster` 清爽卡；作品描述 + 3 标签 UTF-16 **≤ 500 字**（Emoji 算 2 字，建议文案 ≤ 380 字） |
-| 今日头条 (`toutiao`) | **≤ 30 字** | 正文 1,100–1,600 字无 `# H1`；有头防 `code=7050`；绝不勾 `--first-publish` |
+| 今日头条微头条 (`toutiao upload-note`) | 首行钩子句 | 复用 5 张 `poster` 卡片；正文 + `#话题#` ≤ 2000 字；有头防 `code=7050`；绝不勾 `--first-publish`；`verify --type weitoutiao` |
 | B站图文/专栏 (`bilibili`) | 建议 **≤ 30 字** | 16:9 `poster` 封面；正文无 `# H1`；凭证 `bilibili_<account>_web.json` |
 | 百家号 (`baijiahao`) | 2–64 字 | 4:3 `poster` 封面防裁字；正文无 `# H1`；默认无头（不传 `--headless`） |
 | 大鱼号 (`dayu`) | 5–64 字（加权 ≤ 50） | **严禁行内反引号 `` ` `` 与单星号斜体 `*em*`**；文末来源用引用块 `> 注：...`；不传 `--result` |
 | 企鹅号 (`qiehao`) | 5–64 字 | 16:9 `poster` 封面 + 分类 `科技` + 4 标签（单标签 ≤ 8 字）；严格单会话不并发 |
 
-#### 三波错峰并发编排（~4–5 分钟全量收工）
+#### 三波错峰并发编排（~5 分钟完成 9 平台 10 发布动作）
 1. **并发 `check`**：全部 9 平台 `--account main` 同步体检；若 `wechat` / `qiehao` 失效，错峰在有头阶段直接拉起桌面扫码登录，无需先问许可。
 2. **Wave 1（纯无头 4 并发）**：`douyin` + `kuaishou` + `baijiahao` + `xiaohongshu --original --draft`。
 3. **Wave 2（滑动窗口补位，保持 ≤4 无头 Chrome）**：`bilibili` + `qiehao` + `dayu`（等 Wave 1 结束 ≥2 个再起 `dayu`）。
-4. **Wave 3（有头严格串行，`DISPLAY=:10.0 XAUTHORITY=/home/agentdesk/.Xauthority`）**：先跑 `toutiao` → 并发只读 `verify` 全 7 个自动平台（`douyin`/`baijiahao`/`toutiao` 不传 `--limit`）→ 跑 `wechat --no-broadcast` 等待管理员扫码 → 微信完成后执行 `sau xiaohongshu open-draft --account main --timeout 600` 弹出草稿箱手动点发布。
+4. **Wave 3（有头严格串行，`DISPLAY=:10.0 XAUTHORITY=/home/agentdesk/.Xauthority`）**：
+   - 先跑 `toutiao upload-note`（5 张大字报微头条，`--declarations ai`，绝不勾 `--first-publish`）；
+   - 并发只读 `verify` 全 7 个自动平台（`douyin`/`baijiahao`/`toutiao --type weitoutiao` 不传 `--limit`）；
+   - 串行跑微信公众号双发（均 `--no-broadcast` 不群发）：① `sau wechat upload-article`（长文，等管理员扫码）→ ② `sau wechat upload-note`（5 张大字报贴图，等管理员扫码）；
+   - 微信双发扫码完成后执行 `sau xiaohongshu open-draft --account main --timeout 600` 弹出本地草稿箱手动点发布。
 5. **防重落盘**：写入 `<OUT_DIR>/runs/<DATE>_published.json`（自动纳入 3 天滚动清理）；每次任务启动第 0 步先检查该文件是否已存在，防止同日重复发布。
 
 #### 换新智能体零试错避坑速查
@@ -134,5 +139,5 @@ python3 <SKILL_DIR>/scripts/fetch_daily.py --out-dir <OUT_DIR>/data
 
 换任何新会话或支持 Skill 的智能体，拉取本仓库并完成环境配置后，直接发送以下指令即可按 2.0 规范一键执行：
 
-> 请严格按 `skills/ai-daily-roundup/SKILL.md`（v2.0 痛点干货版）与 `references/platforms/` 下 5 份模板，执行今日 9 平台 AI 日报分发（账号 `main`，工作目录 `/data/agentdesk/ai-daily`）：先检查北京时间昨日防重回执，拉取昨日 `jiazhuangai.com` 全部文章并并发体检 9 平台登录态；按「痛点干货标题 + 极简 1 句开场 + Top 3 精讲 + 其余一句话听个响」写稿并渲染 2.0 浅底大字报封面与 5 张 3:4 卡片；机检字数与大鱼白名单后按三波错峰发布并核验全 7 个自动平台；微信保持 `--no-broadcast` 不群发（登录失效直接拉扫码不要等），最后弹小红书本地草稿箱供手动点发布并写入防重回执。
+> 请严格按 `skills/ai-daily-roundup/SKILL.md`（v2.0 痛点干货版）与 `references/platforms/` 下 5 份模板，执行今日 9 平台 AI 日报分发（账号 `main`，工作目录 `/data/agentdesk/ai-daily`）：先检查北京时间昨日防重回执，拉取昨日 `jiazhuangai.com` 全部文章并并发体检 9 平台登录态；按「痛点干货标题 + 极简 1 句开场 + Top 3 精讲 + 其余一句话听个响」写稿并渲染 2.0 浅底大字报封面与 5 张 3:4 卡片；机检字数与大鱼白名单后按三波错峰发布并核验全 7 个自动平台（其中今日头条使用 `sau toutiao upload-note` 发 5 张大字报微头条并 `verify --type weitoutiao`）；微信保持 `--no-broadcast` 不群发串行双发长文（`upload-article`）与 5 图贴图（`upload-note`，避开连续「图一」字样；登录失效直接拉扫码不要等），最后弹小红书本地草稿箱供手动点发布并写入防重回执。
 

@@ -8,6 +8,8 @@ from pathlib import Path
 from sau_commands.arguments import (
     add_runtime_flags,
     existing_file_path,
+    parse_image_files,
+    parse_tags,
     resolve_account_file,
 )
 from uploader.toutiao_uploader.article import (
@@ -16,6 +18,7 @@ from uploader.toutiao_uploader.article import (
     parse_toutiao_declarations,
     verify_toutiao_content,
 )
+from uploader.toutiao_uploader.note import ToutiaoNote
 from uploader.toutiao_uploader.session import (
     check_toutiao_account,
     login_toutiao_account,
@@ -111,6 +114,48 @@ def register(platform_parsers):
     # 实机验证：头条号 /mp/agw/article/publish 在无头模式下会返回 code=7050（保存失败），默认使用有头模式。
     toutiao_article.set_defaults(headless=False)
 
+    toutiao_note = toutiao_actions.add_parser(
+        "upload-note",
+        help="Publish or draft a Toutiao 微头条 multi-image post (1-9 images + short text + #tags#)",
+    )
+    toutiao_note.add_argument("--account", required=True, help="Toutiao user-defined account_name")
+    toutiao_note.add_argument(
+        "--images",
+        required=True,
+        nargs="+",
+        type=existing_file_path,
+        help="1-9 image paths (e.g. 3:4 poster cards)",
+    )
+    toutiao_note.add_argument("--title", default="", help="Optional hook headline prepended as the first line")
+    toutiao_note.add_argument("--note", default="", help="Optional body text")
+    toutiao_note.add_argument(
+        "--notef",
+        "--note-file",
+        dest="notef",
+        type=existing_file_path,
+        help="Read UTF-8 body text from file",
+    )
+    toutiao_note.add_argument("--tags", default="", help="Comma-separated tags formatted as #tag#")
+    toutiao_note.add_argument(
+        "--declarations",
+        default="",
+        help=(
+            "Comma-separated 作品声明 keys: "
+            + ",".join(TOUTIAO_DECLARATION_LABELS.keys())
+            + " (e.g. personal or ai)"
+        ),
+    )
+    toutiao_note.add_argument(
+        "--first-publish",
+        action="store_true",
+        help="Check 声明首发「头条首发」 (only for 72h Toutiao-exclusive posts)",
+    )
+    toutiao_note.add_argument("--draft", action="store_true", help="Click 存草稿 instead of publishing")
+    toutiao_note.add_argument("--prepare-only", action="store_true", help="Fill images, body, and options without publishing")
+    toutiao_note.add_argument("--upload-timeout", type=int, default=60, help="Upload timeout in seconds (default 60)")
+    add_runtime_flags(toutiao_note)
+    toutiao_note.set_defaults(headless=False)
+
     toutiao_verify = toutiao_actions.add_parser(
         "verify",
         help="Read-only verify published/reviewing/draft works in 头条号作品管理",
@@ -121,9 +166,9 @@ def register(platform_parsers):
     toutiao_verify.add_argument(
         "--type",
         dest="content_type",
-        choices=("all", "article"),
+        choices=("all", "article", "weitoutiao"),
         default="all",
-        help="Filter content tab (all/article)",
+        help="Filter content tab (all/article/weitoutiao)",
     )
     toutiao_verify.add_argument(
         "--collection",
@@ -217,6 +262,27 @@ async def run(args):
             headless=bool(getattr(args, "headless", True)),
         )
         result = await upload_toutiao_article(request)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.action == "upload-note":
+        note_file = getattr(args, "notef", None)
+        note_text = note_file.read_text(encoding="utf-8").strip() if note_file else (getattr(args, "note", "") or "")
+        app = ToutiaoNote(
+            images=parse_image_files(args.images),
+            account_file=account_file,
+            title=getattr(args, "title", "") or "",
+            note=note_text,
+            tags=parse_tags(getattr(args, "tags", "") or ""),
+            declarations=parse_toutiao_declarations(getattr(args, "declarations", "")),
+            first_publish=bool(getattr(args, "first_publish", False)),
+            draft=bool(getattr(args, "draft", False)),
+            prepare_only=bool(getattr(args, "prepare_only", False)),
+            upload_timeout=int(getattr(args, "upload_timeout", 60)),
+            debug=bool(getattr(args, "debug", False)),
+            headless=bool(getattr(args, "headless", False)),
+        )
+        result = await app.main()
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
 

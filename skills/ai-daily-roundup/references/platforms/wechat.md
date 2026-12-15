@@ -34,3 +34,23 @@
 6. **文末低门槛互动 + 来源声明**：
    - 抛一个 **3 选 1 扣数字** 的具体选择问题（例：“今天这 3 个里，你最想先试哪个？① 免费8轮不毁脸改图 ② 写代码省72%搭配 ③ 浏览器推机器人玩，评论区扣个数字，顺便说说你最近最想让 AI 解决啥麻烦。”）
    - 简短引用块注明素材整理自 `jiazhuangai.com` 对应日期更新、数据与协议以各项目官方页为准、详情可点文末「阅读原文」。
+
+---
+
+## 同步增发：微信公众号「贴图（小绿书）」双发约定
+微信推荐流对「贴图（`createType=8`）」流量倾斜明显，因此每日在发完长文（`upload-article --no-broadcast`）后，**紧接着串行发一条 5 图浅底大字报贴图（`upload-note --no-broadcast`，同样不群发，需管理员二次扫码）**：
+- **图片**：直接复用小红书 5 张 `poster` 3:4 卡片（`01_cover.png` ～ `05_quick_roundup.png`）。
+- **标题（≤ 20 字）**：直接复用小红书 20 字以内痛点干货标题。
+- **正文 + 6 标签（≤ 1000 字）**：直接复用小红书极简开场文案，**务必检查并避开正文里连续出现「图一 / 图二」字样**（改写为「末图 / 第 1 张」以免被微信编辑器自动替换成图片引用徽章）。
+- **命令**：
+  ```bash
+  DISPLAY=:10.0 XAUTHORITY=/home/agentdesk/.Xauthority sau wechat upload-note \
+    --account main \
+    --images 01_cover.png 02_top1.png 03_top2.png 04_top3.png 05_quick_roundup.png \
+    --title "<=20字痛点干货标题" \
+    --notef note.txt \
+    --tags AI工具,人工智能,打工人效率,AI修图,开源AI,科技资讯 \
+    --creation-source none \
+    --no-broadcast \
+    --qr-timeout 600
+  ```

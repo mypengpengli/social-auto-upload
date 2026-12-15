@@ -681,6 +681,8 @@ def _filter_toutiao_items(
     matched = list(items)
     if content_type == "article":
         matched = [it for it in matched if "文章" in (it.get("type") or "") or it.get("type") == "草稿"]
+    elif content_type == "weitoutiao":
+        matched = [it for it in matched if "微头条" in (it.get("type") or "")]
     elif content_type == "video":
         matched = [it for it in matched if "视频" in (it.get("type") or "")]
     if group_id:

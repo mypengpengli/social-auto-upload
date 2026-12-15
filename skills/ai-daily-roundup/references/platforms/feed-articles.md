@@ -39,12 +39,16 @@ sau baijiahao upload-article --account main \
   --theme simple --cover <DATE>_bjh_cover.png --ai-declaration
 sau baijiahao verify --account main --title "<标题前8-12字关键词>" --type news
 
-# 2. 今日头条（有头防 code=7050；标题 <= 30 字；绝不勾 --first-publish）
-DISPLAY=:10.0 XAUTHORITY=/home/agentdesk/.Xauthority sau toutiao upload-article --account main \
-  --title "<=30字痛点干货标题" \
-  --content-file <DATE>_feed_昨日AI相关新内容.md \
-  --theme plain --cover <DATE>_feed_cover.png --declarations ai
-sau toutiao verify --account main --title "<标题关键词>" --type article
+# 2. 今日头条（日更推荐改用 5 张大字报微头条 `upload-note`；默认有头防 code=7050；绝不勾 --first-publish）
+DISPLAY=:10.0 XAUTHORITY=/home/agentdesk/.Xauthority sau toutiao upload-note --account main \
+  --images 01_cover.png 02_top1.png 03_top2.png 04_top3.png 05_quick_roundup.png \
+  --title "<=20字痛点干货标题" \
+  --notef note.txt \
+  --tags AI工具,人工智能,打工人效率,科技资讯 \
+  --declarations ai
+sau toutiao verify --account main --type weitoutiao --title "<标题前8-12字关键词>"
+
+# （如个别场景需发今日头条长文，仍可用 sau toutiao upload-article --theme plain --cover <DATE>_feed_cover.png --declarations ai）
 
 # 3. 大鱼号（纯无头；不传 --result，取 stdout result_file 做 verify）
 sau dayu upload-article --account main \

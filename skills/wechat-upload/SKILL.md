@@ -18,7 +18,8 @@ summary: 使用 sau 登录微信公众号并发布图文文章。
 | --- | --- | --- |
 | 登录 | `sau wechat login --account <name>` | 可见 Chrome 中管理员微信扫码登录，保存本地会话 |
 | 账号检查 | `sau wechat check --account <name>` | 检查登录态与公众号昵称绑定 |
-| 图文发布 | `sau wechat upload-article ...` | HTML/Markdown/TXT 原稿，正文图片保留原稿位置 |
+| 图文文章发布 | `sau wechat upload-article ...` | HTML/Markdown/TXT 长文，正文图片保留原稿位置 |
+| 贴图（小绿书）发布 | `sau wechat upload-note ...` | 1–20 张多图短图文（`createType=8`），20 字标题 + 1000 字描述/话题，默认开启平台推荐 |
 
 微信公众号后台 token 是会话级参数、每次登录都变化；发布时程序会从当前会话重新读取 token，不复用旧值。`--account` 是本地会话别名，无须与公众号昵称相同。
 
@@ -71,6 +72,24 @@ sau wechat upload-article --account creator --title "文章标题" --content-fil
 发表后会依次遇到创作来源声明、发表方式、群发确认弹窗，程序按参数逐项处理，每步只点一次。微信公众号在公开发表时会要求**管理员微信扫码验证身份**，这一步只能由账号管理员本人完成：程序检测到验证二维码后暂停并提示，等待你在浏览器中扫码。超时或验证未完成时，结果文件的状态为 `awaiting_admin_qr` 或 `submission_unknown`，此时**不要重发**，先到后台「已发表 / 发表记录」按标题和时间核实。
 
 结果文件写在账号目录的 `wechat_results/`，含标题、账号、图片清单、正文校验摘要（manifest）和阶段状态。`prepared` 不表示发表成功；只有到后台核实到公开文章才算完成。响应未知时程序禁止自动重试，避免重复群发。
+
+## 贴图（小绿书 / `createType=8`）发布
+
+与小红书 3:4 卡片完全同规格：支持 **1–20 张图片**（第 1 张自动作封面）、标题 **1–20 字**、正文 + 话题 **≤ 1000 字**，编辑器默认开启「平台推荐」获取看一看/推荐流曝光，发表流程同样支持 `--creation-source`、`--no-broadcast` 与末步管理员扫码：
+
+```bash
+sau wechat upload-note \
+  --account main \
+  --images 01_cover.png 02_top1.png 03_top2.png 04_top3.png 05_quick_roundup.png \
+  --title "AI改图8遍不毁脸！这3个新工具真香" \
+  --notef note.txt \
+  --tags AI工具,人工智能,打工人效率,AI修图,开源AI,科技资讯 \
+  --creation-source none \
+  --no-broadcast \
+  --qr-timeout 600
+```
+
+> **实机注意**：微信公众号贴图编辑器会自动把正文中连续出现的「图一 / 图二」识别为快捷图片引用标记，写文案时请用「末图 / 最后一张 / 第 1 张」避开「图一」二字连写。
 
 ## 示例脚本
 

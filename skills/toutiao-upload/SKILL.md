@@ -18,8 +18,9 @@ summary: 登录今日头条并发布图文文章，支持封面、正文插图�
 | --- | --- | --- |
 | 登录 | `sau toutiao login --account <name> [--headed]` | 在可见浏览器中通过今日头条 App 扫码/手机验证码/抖音登录并保存本地会话 |
 | 账号校验 | `sau toutiao check --account <name>` | 检查本地 cookie 是否有效 |
-| 图文发布 | `sau toutiao upload-article ...` | 支持 HTML/Markdown/TXT 原稿、段间插图、单图/无封面、`--declarations`、`--draft`、`--prepare-only` |
-| 后台核验 | `sau toutiao verify --account <name> [--title "<关键词>"]` | 只读拦截「作品管理 / 草稿箱」接口确认作品 ID 与审核状态 |
+| 图文文章发布 | `sau toutiao upload-article ...` | 支持 HTML/Markdown/TXT 长文、段间插图、单图/无封面、`--declarations`、`--draft`、`--prepare-only` |
+| 微头条多图发布 | `sau toutiao upload-note ...` | 1–18 张图片 + 最多 2000 字短文案 + `#话题#` + `--declarations`（自动清理旧草稿残留图片） |
+| 后台核验 | `sau toutiao verify --account <name> [--type all\|article\|weitoutiao]` | 只读拦截「作品管理 / 草稿箱」接口确认作品 ID 与审核状态 |
 
 ## 图文文章发布示例
 
@@ -64,3 +65,20 @@ sau toutiao verify --account main --title "昨日AI圈11大动态" --type articl
 
 - 出现短信验证/安全验证拦截时，程序立即中止并提示人工处理，绝不绕过。
 - 发布超时或状态不明时，必须先运行 `sau toutiao verify --account <name>` 核实「作品管理」，**严禁盲目重发**。
+
+## 微头条多图短图文发布示例（推荐复用 3:4 浅底大字报）
+
+微头条无独立标题框，传入 `--title` 时会自动作为首行钩子句并空行衔接正文，`--tags` 自动转为 `#话题#` 附在文末；支持 **1–18 张图片**（上传前自动清空上次自动草稿可能残留的旧图，并在上传后强校验「共 N 张」防叠图）：
+
+```bash
+DISPLAY=:10.0 XAUTHORITY=/home/agentdesk/.Xauthority sau toutiao upload-note \
+  --account main \
+  --images 01_cover.png 02_top1.png 03_top2.png 04_top3.png 05_quick_roundup.png \
+  --title "AI改图8遍不毁脸！这3个新工具真香" \
+  --notef note.txt \
+  --tags AI工具,人工智能,打工人效率,科技资讯 \
+  --declarations ai
+
+# 只读核验微头条作品管理状态（支持无头）
+sau toutiao verify --account main --type weitoutiao --title "AI改图8遍不毁脸"
+```
