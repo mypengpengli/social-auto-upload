@@ -102,6 +102,11 @@ python3 <SKILL_DIR>/scripts/fetch_daily.py --out-dir <OUT_DIR>/data
 
 ### 第 4 步：发前红线机检与三波错峰发布
 
+> **现阶段定时日更实战建议（重要：基于近期经验的默认策略，非能力受限）**
+> 本仓库与 `sau` CLI 完整保留全部 **9 平台（10 发布项）**的自动/半自动发布与核验能力；但结合近期实测数据与风控反馈，**暂时建议「每日定时任务」按以下 8 平台 8 发精简执行**（有需要时随时可单独点名调用完整能力）：
+> 1. **微信公众号：定时任务暂只发 5 图贴图（不发长文）**——实测近期公众号推荐流中「5 图大字报贴图（小绿书，`upload-note`）」阅读量明显优于纯长文，且每天只需管理员扫码一次。长文（`upload-article`）能力完整保留，遇到重点选题或有需要时单独再发即可。
+> 2. **小红书：定时任务暂时暂停自动化脚本**——实测近期小红书创作者后台对机房 IP + 自动化浏览器风控极严，已出现提示「检测到使用脚本自动浏览查看或发布内容」导致封号的情况。暂时建议定时任务**完全跳过任何 `sau xiaohongshu` 命令**（含 `check`/`upload-note`/`verify`/`open-draft`），仅照常将 5 张 3:4 浅底大字报套图与短正文生成落盘本地，供账号恢复后通过手机 App 或家用网络普通浏览器手动发布。
+
 发布前务必用 Python 校验全部平台硬上限，并视觉抽查渲染图片无裁切/无孤行：
 
 | 平台 | 标题上限 | 正文 / 摘要 / 特殊红线 |
@@ -117,16 +122,16 @@ python3 <SKILL_DIR>/scripts/fetch_daily.py --out-dir <OUT_DIR>/data
 | 大鱼号 (`dayu`) | 5–64 字（加权 ≤ 50） | **严禁行内反引号 `` ` `` 与单星号斜体 `*em*`**；文末来源用引用块 `> 注：...`；不传 `--result` |
 | 企鹅号 (`qiehao`) | 5–64 字 | 16:9 `poster` 封面 + 分类 `科技` + 4 标签（单标签 ≤ 8 字）；严格单会话不并发 |
 
-#### 三波错峰并发编排（~5 分钟完成 9 平台 10 发布动作）
-1. **并发 `check`**：全部 9 平台 `--account main` 同步体检；若 `wechat` / `qiehao` 失效，错峰在有头阶段直接拉起桌面扫码登录，无需先问许可。
-2. **Wave 1（纯无头 4 并发）**：`douyin` + `kuaishou` + `baijiahao` + `xiaohongshu --original --draft`。
+#### 三波错峰并发编排（默认推荐 8 平台 8 发；按需可扩展至全量 9 平台 10 发）
+1. **并发 `check`**：默认同步体检 8 个活跃平台 `--account main`（**定时任务暂跳过 `xiaohongshu`**，不执行 `sau xiaohongshu check`）；若 `wechat` / `qiehao` 失效，错峰在有头阶段直接拉起桌面扫码登录，无需先问许可。
+2. **Wave 1（纯无头 3 并发）**：`douyin` + `kuaishou` + `baijiahao`（仅当用户明确要求恢复小红书脚本时才加入 `xiaohongshu --original --draft`）。
 3. **Wave 2（滑动窗口补位，保持 ≤4 无头 Chrome）**：`bilibili` + `qiehao` + `dayu`（等 Wave 1 结束 ≥2 个再起 `dayu`）。
 4. **Wave 3（有头严格串行，`DISPLAY=:10.0 XAUTHORITY=/home/agentdesk/.Xauthority`）**：
    - 先跑 `toutiao upload-note`（5 张大字报微头条，`--declarations ai`，绝不勾 `--first-publish`）；
    - 并发只读 `verify` 全 7 个自动平台（`douyin`/`baijiahao`/`toutiao --type weitoutiao` 不传 `--limit`）；
-   - 串行跑微信公众号双发（均 `--no-broadcast` 不群发）：① `sau wechat upload-article`（长文，等管理员扫码）→ ② `sau wechat upload-note`（5 张大字报贴图，等管理员扫码）；
-   - 微信双发扫码完成后执行 `sau xiaohongshu open-draft --account main --timeout 600` 弹出本地草稿箱手动点发布。
-5. **防重落盘**：写入 `<OUT_DIR>/runs/<DATE>_published.json`（自动纳入 3 天滚动清理）；每次任务启动第 0 步先检查该文件是否已存在，防止同日重复发布。
+   - 执行 **微信公众号 5 图贴图**（`sau wechat upload-note --no-broadcast`，需管理员扫码一次）；**定时任务默认不发长文**（仅在用户明确要求发长文时才先跑 `sau wechat upload-article --no-broadcast` 再跑贴图）；
+   - **定时任务默认不执行 `sau xiaohongshu open-draft`**（仅在明确启用小红书脚本流时调用）。
+5. **防重落盘**：写入 `<OUT_DIR>/runs/<DATE>_published.json`（自动纳入 3 天滚动清理；定时默认模式下可标注 `wechat_article: skipped`、`xiaohongshu: paused`）；每次任务启动第 0 步先检查该文件是否已存在，防止同日重复发布。
 
 #### 换新智能体零试错避坑速查
 - **登录命令差异**：`sau wechat login --account main --timeout 600` **不接受** `--headed`（默认即有头）；`sau qiehao login --account main --timeout 600 --headed` 接受 `--headed`。
@@ -137,7 +142,7 @@ python3 <SKILL_DIR>/scripts/fetch_daily.py --out-dir <OUT_DIR>/data
 
 ## 移交给其他 Agent 的直接启动指令示例
 
-换任何新会话或支持 Skill 的智能体，拉取本仓库并完成环境配置后，直接发送以下指令即可按 2.0 规范一键执行：
+换任何新会话或支持 Skill 的智能体，拉取本仓库并完成环境配置后，直接发送以下指令即可按当前实战推荐的 **8 平台 8 发（定时日更建议策略）** 一键执行（如需临时补发公众号长文或启用小红书脚本，直接口头说明即可，全套能力均完整保留）：
 
-> 请严格按 `skills/ai-daily-roundup/SKILL.md`（v2.0 痛点干货版）与 `references/platforms/` 下 5 份模板，执行今日 9 平台 AI 日报分发（账号 `main`，工作目录 `/data/agentdesk/ai-daily`）：先检查北京时间昨日防重回执，拉取昨日 `jiazhuangai.com` 全部文章并并发体检 9 平台登录态；按「痛点干货标题 + 极简 1 句开场 + Top 3 精讲 + 其余一句话听个响」写稿并渲染 2.0 浅底大字报封面与 5 张 3:4 卡片；机检字数与大鱼白名单后按三波错峰发布并核验全 7 个自动平台（其中今日头条使用 `sau toutiao upload-note` 发 5 张大字报微头条并 `verify --type weitoutiao`）；微信保持 `--no-broadcast` 不群发串行双发长文（`upload-article`）与 5 图贴图（`upload-note`，避开连续「图一」字样；登录失效直接拉扫码不要等），最后弹小红书本地草稿箱供手动点发布并写入防重回执。
+> 请严格按 `skills/ai-daily-roundup/SKILL.md`（v2.0 痛点干货版）与 `references/platforms/` 下模板，执行今日 AI 日报分发（账号 `main`，工作目录 `/data/agentdesk/ai-daily`）。按现阶段实战建议默认执行 **8 平台 8 发**：先检查北京时间昨日防重回执，拉取昨日 `jiazhuangai.com` 全部文章并并发体检 8 个活跃平台登录态（**暂时跳过小红书任何命令，包括 `check`/`upload-note`/`open-draft`**，规避机房 IP + 自动化风控封号）；按「痛点干货标题 + 极简 1 句开场 + Top 3 精讲 + 其余一句话听个响」写稿并渲染 2.0 浅底大字报封面（`bjh` 4:3、`feed` 16:9）与 5 张 3:4 套图（同步留存本地方便后续手动发小红书）；机检字数与大鱼白名单后按三波错峰发布并核验全 7 个自动平台（抖音图文、快手图文、百家号、大鱼号、企鹅号、B站专栏，以及今日头条 `sau toutiao upload-note` 5 图微头条并 `verify --type weitoutiao`）；微信公众号因目前贴图阅读量更佳，定时任务默认**只发 5 图贴图**（`sau wechat upload-note --no-broadcast`，避开连续「图一/图二」字样，登录失效直接拉扫码不要等），长文仅在明确要求时再发，最后写入防重回执。
 

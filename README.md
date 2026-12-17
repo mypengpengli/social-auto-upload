@@ -4,7 +4,7 @@
 ![License](https://img.shields.io/github/license/mypengpengli/social-auto-upload)
 ![Live Verified](https://img.shields.io/badge/Live%20Verified-9%20Platforms-16A34A)
 ![Agent Skills](https://img.shields.io/badge/Agent%20Skills-22-0D9488)
-![Core Tests](https://img.shields.io/badge/Core%20Tests-98%20Passed-2563EB)
+![Core Tests](https://img.shields.io/badge/Core%20Tests-211%20Passed-2563EB)
 
 面向中文内容创作者与 AI Agent（Antigravity / Claude Code / Codex / OpenClaw）的**多平台内容自动化发布与核验工具**。提供统一的 `sau` 命令行接口、22 个可插拔 Agent Skills，以及开箱即用的 **9 平台日更生产与错峰并发分发引擎**。
 
@@ -29,11 +29,11 @@
 | **抖音** | `sau douyin` | 3:4 轮播图文 / 视频 | **纯无头零点击** | 6 项自主声明、全图 `N/N` 等待、`--notef`、`--prepare-only` | ✅ `verify --source creator` | [douyin-upload](./skills/douyin-upload/SKILL.md) |
 | **快手** | `sau kuaishou` | 3:4 轮播图文 / 视频 | **纯无头零点击** | 4 项作者声明、500 字红线校验、`N/31` 全图等待、`--visibility` | ✅ `verify` | [kuaishou-upload](./skills/kuaishou-upload/SKILL.md) |
 | **百家号** | `sau baijiahao` | 图文文章 / 视频 | **纯无头零点击** | MD/HTML/TXT、段间原位插图、4:3 单图封面、`--ai-declaration`、`--draft` | ✅ `verify` | [baijiahao-upload](./skills/baijiahao-upload/SKILL.md) |
-| **今日头条** | `sau toutiao` | 图文文章 | **有头零点击**（规避无头 `code=7050`） | 2–30 字标题、ProseMirror 富文本、段间插图、7 项作品声明、默认关闭首发 | ✅ `verify`（纯无头） | [toutiao-upload](./skills/toutiao-upload/SKILL.md) |
+| **今日头条** | `sau toutiao` | 图文文章 / 5 图微头条 | **有头零点击**（规避无头 `code=7050`） | 文章与 `upload-note` 多图微头条、自动清旧草稿残图、7 项作品声明、默认关闭首发 | ✅ `verify`（支持 `--type weitoutiao`） | [toutiao-upload](./skills/toutiao-upload/SKILL.md) |
 | **大鱼号** | `sau dayu` | 图文文章 / 视频 | **纯无头零点击** | `wmid` 主体绑定、MD `--theme plain`、正文无损哈希校验、单/三封面、`AI生成` | ✅ `verify --result` | [dayu-upload](./skills/dayu-upload/SKILL.md) |
 | **企鹅号** | `sau qiehao` | 图文文章 | **纯无头零点击** | `omtoken` 轮转自动落盘、10 项自主声明、自动确认「AI生成声明」弹窗、分类/标签 | ✅ `verify` | [qiehao-upload](./skills/qiehao-upload/SKILL.md) |
 | **Bilibili** | `sau bilibili` | 新版图文专栏 / 视频 | **纯无头零点击** | 独立网页会话 `_web.json`、`read-editor` iframe、16:9 封面裁剪、`--ai-declaration` | ✅ `verify`（`opus`+`cv` 合并去重） | [bilibili-upload](./skills/bilibili-upload/SKILL.md) |
-| **微信公众号** | `sau wechat` | 图文文章 | **半自动**（仅末步管理员扫码） | 全自动原创/7 项创作来源/原文链接/封面两步裁剪/`--no-broadcast`/`.qr.png` 落盘 | ✅ 发表状态回执与后台校验 | [wechat-upload](./skills/wechat-upload/SKILL.md) |
+| **微信公众号** | `sau wechat` | 图文长文 / 5 图贴图（小绿书） | **半自动**（仅末步管理员扫码） | 长文（`upload-article`）与 `createType=8` 多图贴图（`upload-note`）双支持、`--no-broadcast` | ✅ 发表状态回执与后台校验 | [wechat-upload](./skills/wechat-upload/SKILL.md) |
 | **小红书** | `sau xiaohongshu` | 3:4 轮播图文 / 视频 | **半自动防风控**（默认 `--draft` + `open-draft`） | Shadow DOM 穿透、原创/6 项内容声明、持久化 IndexedDB 草稿箱并复核 `草稿箱(≥1)` | ✅ `verify` | [xiaohongshu-upload](./skills/xiaohongshu-upload/SKILL.md) |
 
 <details>
@@ -90,15 +90,19 @@ flowchart LR
     E --> F["6. 并发 verify (~15s)<br/>结构化回执 + 小红书 open-draft"]
 ```
 
-### 三波错峰并发策略（将 9 平台全量耗时压至 ~4–5 分钟）
+### 三波错峰并发策略（将多平台全量耗时压至 ~4–5 分钟）
 
-1. **并发 `check`（~15s）**：9 个平台只读会话检查并发执行。
-2. **集中产图 + Python 红线机检（~12s）**：一次性渲染全部尺寸封面与高密度 3:4 卡片（连续编号 `01..N`），并由脚本校验各平台标题/正文字数与大鱼号禁用标签（禁止反引号 `` `code` `` 与斜体 `*em*`）。
-3. **三波错峰发布**（避免同时拉起 8 个 Chrome 导致 CPU 抖动超时）：
-   - **Wave 1（纯无头 4 并发）**：`douyin` + `kuaishou` + `baijiahao` + `xiaohongshu --draft`
+> **现阶段定时日更实战经验建议（非能力受限）**：本仓库完整支持全部 9 平台（含公众号长文 + 贴图双发、小红书本地草稿箱半自动发布）；但基于近期实战反馈，**暂时建议「每日定时任务」默认按 8 平台 8 发执行**：
+> - **微信公众号**：近期实测推荐流中 **5 图大字报贴图（小绿书，`upload-note`）阅读量明显优于纯长文**，定时任务暂时建议只发贴图（`--no-broadcast`），长文在有需要时随时单独发；
+> - **小红书**：近期机房 IP + 自动化浏览器易触发小红书创作者后台「脚本自动浏览/发布」封号风控，定时任务暂时建议跳过所有 `sau xiaohongshu` 命令，仅自动在本地生成 5 张大字报套图与短文案供账号恢复后通过手机 App / 家用网络手动发布。
+
+1. **并发 `check`（~15s）**：只读会话检查并发执行（定时默认检查 8 个活跃平台，暂跳过小红书）。
+2. **集中产图 + Python 红线机检（~12s）**：一次性渲染 2.0 浅底大字报封面与 5 张 3:4 清爽套图，并由脚本校验各平台标题/正文字数与大鱼号禁用标签（禁止反引号 `` `code` `` 与斜体 `*em*`）。
+3. **三波错峰发布**（避免同时拉起过多 Chrome 导致 CPU 抖动超时）：
+   - **Wave 1（纯无头 3 并发）**：`douyin` + `kuaishou` + `baijiahao`（按需启用小红书脚本时可加入 `xiaohongshu --draft`）
    - **Wave 2（纯无头 3 并发）**：`dayu` + `qiehao` + `bilibili`
-   - **Wave 3（有头错峰串行，`DISPLAY=:10.0`）**：先 `toutiao` → 后 `wechat`（停在管理员扫码步）
-4. **零等待并行 `verify`（~15s）**：等待微信扫码的同时后台并发核验 7 个全自动平台回执，微信完成后调用 `sau xiaohongshu open-draft` 弹出草稿箱手动一键发布。
+   - **Wave 3（有头错峰串行，`DISPLAY=:10.0`）**：先 `toutiao upload-note`（5 图微头条）→ 后 `wechat upload-note`（5 图贴图，停在管理员扫码步；按需发长文时可加跑 `wechat upload-article`）
+4. **零等待并行 `verify`（~15s）**：等待微信扫码的同时后台并发核验 7 个全自动平台回执（按需启用小红书流时可于微信完成后执行 `sau xiaohongshu open-draft`）。
 
 ---
 
