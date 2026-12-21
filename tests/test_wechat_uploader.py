@@ -171,5 +171,103 @@ class WechatIdentityAndSelectorTests(unittest.TestCase):
         self.assertFalse(is_wechat_edit_url("https://mp.weixin.qq.com/cgi-bin/appmsgpublish?sub=list&token=123456789"))
 
 
+class _PublishRaceLocator:
+    def __init__(self, on_count=None, on_click=None):
+        self._on_count = on_count
+        self._on_click = on_click
+        self.first = self
+        self.last = self
+
+    def filter(self, **kwargs):
+        return self
+
+    def locator(self, selector):
+        return self
+
+    async def count(self):
+        return self._on_count() if self._on_count else 0
+
+    async def is_visible(self):
+        return True
+
+    async def click(self, **kwargs):
+        if self._on_click:
+            self._on_click()
+
+
+class _FakeExpect:
+    async def to_be_enabled(self, timeout=30000):
+        return None
+
+    async def to_be_visible(self, timeout=5000):
+        return None
+
+
+class _PublishRacePage:
+    def __init__(self, error_to_raise, redirect_on_error=True):
+        self.url = build_article_url("123456789")
+        self._error_to_raise = error_to_raise
+        self._redirect_on_error = redirect_on_error
+        self._clicked = False
+
+    def locator(self, selector):
+        if selector == "button.mass_send:visible":
+            return _PublishRaceLocator(on_count=lambda: 1, on_click=self._mark_clicked)
+        return _PublishRaceLocator(on_count=self._raise_during_modal)
+
+    def get_by_text(self, pattern):
+        return _PublishRaceLocator(on_count=lambda: 0)
+
+    def _mark_clicked(self):
+        self._clicked = True
+
+    def _raise_during_modal(self):
+        if self._redirect_on_error:
+            self.url = "https://mp.weixin.qq.com/cgi-bin/appmsgpublish?sub=list&token=123456789"
+        raise self._error_to_raise
+
+    async def wait_for_timeout(self, ms):
+        return None
+
+
+class WechatPublishModalRaceTests(unittest.TestCase):
+    def test_publish_modal_loop_recovers_from_transient_locator_count_race_on_redirect(self):
+        from unittest.mock import patch
+
+        helper = WechatArticle.__new__(WechatArticle)
+        helper.creation_source = "none"
+        helper.broadcast = False
+        helper.qr_timeout = 5
+        page = _PublishRacePage(
+            RuntimeError("Locator.count: value: expected integer, got object"),
+            redirect_on_error=True,
+        )
+        with tempfile.TemporaryDirectory() as td:
+            result_file = Path(td) / "res.json"
+            result = {"status": "prepared"}
+            with patch("uploader.wechat_uploader.article.expect", return_value=_FakeExpect()):
+                asyncio.run(helper._publish_and_wait(page, result, result_file))
+            self.assertFalse(is_wechat_edit_url(page.url))
+
+    def test_publish_modal_loop_still_raises_non_transient_errors(self):
+        from unittest.mock import patch
+
+        helper = WechatArticle.__new__(WechatArticle)
+        helper.creation_source = "none"
+        helper.broadcast = False
+        helper.qr_timeout = 5
+        page = _PublishRacePage(
+            RuntimeError("未能将微信公众号「群发通知」开关切换为 关闭，已中止发表以防误操作"),
+            redirect_on_error=False,
+        )
+        with tempfile.TemporaryDirectory() as td:
+            result_file = Path(td) / "res.json"
+            result = {"status": "prepared"}
+            with patch("uploader.wechat_uploader.article.expect", return_value=_FakeExpect()):
+                with self.assertRaises(RuntimeError) as ctx:
+                    asyncio.run(helper._publish_and_wait(page, result, result_file))
+            self.assertIn("群发通知", str(ctx.exception))
+
+
 if __name__ == "__main__":
     unittest.main()

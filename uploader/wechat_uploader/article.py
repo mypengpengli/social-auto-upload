@@ -54,6 +54,19 @@ def is_wechat_edit_url(url: str) -> bool:
     return "action=edit" in lowered or "appmsg_edit" in lowered
 
 
+def _is_transient_locator_error(exc: Exception) -> bool:
+    """识别页面跳转或弹窗重绘瞬间 Patchright/Playwright 抛出的短暂元素查询竞态异常。"""
+    msg = str(exc)
+    return any(
+        token in msg
+        for token in (
+            "expected integer",
+            "Execution context was destroyed",
+            "Cannot find context with specified id",
+        )
+    )
+
+
 class WechatArticle:
     """按原稿填写图文并核对；发表只触发一次，扫码验证交给管理员。"""
 
@@ -425,43 +438,51 @@ class WechatArticle:
             if await self._is_publish_completed(page):
                 break
 
-            # 仅在已处理完发表方式弹窗后，才检查可见对话框内是否出现管理员扫码验证，避免被编辑器文字误触发。
-            if handled_broadcast:
-                qr_dialog = page.locator(".weui-desktop-dialog:visible").filter(
-                    has_text=re.compile(r"微信验证|扫码.*验证|管理员.*验证|微信扫一扫|安全验证|扫描二维码")
-                ).first
-                if await qr_dialog.count() and await qr_dialog.is_visible():
-                    break
+            try:
+                # 仅在已处理完发表方式弹窗后，才检查可见对话框内是否出现管理员扫码验证，避免被编辑器文字误触发。
+                if handled_broadcast:
+                    qr_dialog = page.locator(".weui-desktop-dialog:visible").filter(
+                        has_text=re.compile(r"微信验证|扫码.*验证|管理员.*验证|微信扫一扫|安全验证|扫描二维码")
+                    ).first
+                    if await qr_dialog.count() and await qr_dialog.is_visible():
+                        break
 
-            # 1) 如仍有创作来源声明弹窗，自动按配置选择并确认
-            if await self._fill_creation_source_dialog(page):
-                modal_deadline = max(modal_deadline, time.monotonic() + 15.0)
-                continue
+                # 1) 如仍有创作来源声明弹窗，自动按配置选择并确认
+                if await self._fill_creation_source_dialog(page):
+                    modal_deadline = max(modal_deadline, time.monotonic() + 15.0)
+                    continue
 
-            # 2) 「发表 / 群发通知」弹窗
-            pub_dialog = page.locator(".weui-desktop-dialog:visible").filter(has_text="群发通知").first
-            if not handled_broadcast and await pub_dialog.count() and await pub_dialog.is_visible():
-                await self._set_broadcast_switch(page, pub_dialog)
-                handled_broadcast = True
-                modal_publish = pub_dialog.locator(
-                    "button.weui-desktop-btn_primary:not(.weui-desktop-btn_disabled):visible"
-                ).filter(has_text=re.compile(r"^(发表|确认发表|继续发表)$")).first
-                await expect(modal_publish).to_be_visible(timeout=5000)
-                await modal_publish.click()
-                modal_deadline = max(modal_deadline, time.monotonic() + 15.0)
-                await page.wait_for_timeout(1200)
-                continue
-
-            # 3) 二次确认弹窗（仅在点击过发表方式弹窗后处理继续发表 / 确认发表 / 继续群发 / 确定）
-            if handled_broadcast:
-                continue_btn = page.locator(
-                    ".weui-desktop-dialog:visible button.weui-desktop-btn_primary:visible"
-                ).filter(has_text=re.compile(r"^(继续发表|确认发表|继续群发|确定|确认)$")).first
-                if await continue_btn.count() and await continue_btn.is_visible():
-                    await continue_btn.click()
+                # 2) 「发表 / 群发通知」弹窗
+                pub_dialog = page.locator(".weui-desktop-dialog:visible").filter(has_text="群发通知").first
+                if not handled_broadcast and await pub_dialog.count() and await pub_dialog.is_visible():
+                    await self._set_broadcast_switch(page, pub_dialog)
+                    handled_broadcast = True
+                    modal_publish = pub_dialog.locator(
+                        "button.weui-desktop-btn_primary:not(.weui-desktop-btn_disabled):visible"
+                    ).filter(has_text=re.compile(r"^(发表|确认发表|继续发表)$")).first
+                    await expect(modal_publish).to_be_visible(timeout=5000)
+                    await modal_publish.click()
                     modal_deadline = max(modal_deadline, time.monotonic() + 15.0)
                     await page.wait_for_timeout(1200)
                     continue
+
+                # 3) 二次确认弹窗（仅在点击过发表方式弹窗后处理继续发表 / 确认发表 / 继续群发 / 确定）
+                if handled_broadcast:
+                    continue_btn = page.locator(
+                        ".weui-desktop-dialog:visible button.weui-desktop-btn_primary:visible"
+                    ).filter(has_text=re.compile(r"^(继续发表|确认发表|继续群发|确定|确认)$")).first
+                    if await continue_btn.count() and await continue_btn.is_visible():
+                        await continue_btn.click()
+                        modal_deadline = max(modal_deadline, time.monotonic() + 15.0)
+                        await page.wait_for_timeout(1200)
+                        continue
+            except Exception as exc:
+                if _is_transient_locator_error(exc):
+                    await page.wait_for_timeout(600)
+                    if await self._is_publish_completed(page):
+                        break
+                    continue
+                raise
 
             await page.wait_for_timeout(600)
 
