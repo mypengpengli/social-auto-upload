@@ -783,11 +783,30 @@ POSTER_DECK_CSS = """
     padding: 22px 26px; border-radius: 22px;
     background: #ffffff; border: 3px solid #111827; box-shadow: 7px 7px 0 #111827;
   }
+  .qr-list.compact {
+    gap: 8px;
+    padding: 16px 22px;
+  }
+  .qr-list.dense {
+    gap: 6px;
+    padding: 14px 20px;
+  }
   .qr-row {
     display: flex; align-items: baseline; gap: 14px;
     padding: 11px 14px; border-radius: 12px; background: #f8fafc;
     border-left: 6px solid #94a3b8;
     font-size: 23px; line-height: 1.42; color: #1f2937; font-weight: 600;
+  }
+  .qr-list.compact .qr-row {
+    padding: 9px 13px;
+    font-size: 22px;
+    line-height: 1.38;
+  }
+  .qr-list.dense .qr-row {
+    padding: 7px 12px;
+    font-size: 20px;
+    line-height: 1.34;
+    gap: 11px;
   }
   .qr-row.green { border-left-color: #10b981; background: #f0fdf4; }
   .qr-row.amber { border-left-color: #f59e0b; background: #fffbeb; }
@@ -796,6 +815,10 @@ POSTER_DECK_CSS = """
   .qr-tag {
     flex-shrink: 0; font-size: 18px; font-weight: 800; padding: 2px 9px; border-radius: 6px;
     background: #e2e8f0; color: #334155;
+  }
+  .qr-list.dense .qr-tag {
+    font-size: 16px;
+    padding: 2px 7px;
   }
   .qr-row.green .qr-tag { background: #dcfce7; color: #166534; }
   .qr-row.amber .qr-tag { background: #fef3c7; color: #92400e; }
@@ -921,8 +944,9 @@ def build_poster_deck_card_html(deck: dict[str, Any], card: dict[str, Any], inde
     elif card_type == "quick_roundup":
         title_html = format_highlights(card.get("title", "顺带一提：其余动态一句话听个响"))
         sub = html.escape(str(card.get("subtitle", "替你过滤掉参数废话，知道值不值得等就行")))
+        items_list = card.get("items") or []
         rows_html = []
-        for it in card.get("items") or []:
+        for it in items_list:
             tone = it.get("tone", "amber")
             if tone not in ("green", "amber", "rose"):
                 tone = "amber"
@@ -933,13 +957,18 @@ def build_poster_deck_card_html(deck: dict[str, Any], card: dict[str, Any], inde
                 f'<div class="qr-row {tone}"><span class="qr-tag">{tag}</span>'
                 f'<div><span class="qr-name">{name}：</span>{one_liner}</div></div>'
             )
+        list_cls = "qr-list"
+        if len(items_list) >= 11:
+            list_cls = "qr-list dense"
+        elif len(items_list) >= 9:
+            list_cls = "qr-list compact"
         cta_box = format_highlights(card.get("cta_box", "评论区扣个数字：今天你最想先试哪个？ ① / ② / ③"))
         main_html = f"""
         <div class="qr-head">
           <div class="qr-title">{title_html}</div>
           <div class="qr-sub">{sub}</div>
         </div>
-        <div class="qr-list">{"".join(rows_html)}</div>
+        <div class="{list_cls}">{"".join(rows_html)}</div>
         <div class="qr-cta-box">{cta_box}</div>
         """
         footer_cta = html.escape(str(card.get("footer_cta", "先点赞收藏 📌 评论区扣数字聊两句")))

@@ -33,7 +33,7 @@ summary: 一份素材源 + 反幻觉事实层 + v2.3「技术能力先行 · 价
 - `<SKILL_DIR>/scripts/cleanup_old.py`：按文件名中 `YYYY-MM-DD` 安全清理过期历史产物。
 - `<SKILL_DIR>/scripts/render_cover.py`：基于 Patchright/Chrome 零成本渲染高清中文封面与卡片，默认 `poster` 浅底大字报风格（保留 `--theme tech` 兼容）：
   - 单图封面：`wechat`（2.35:1）、`bjh`（4:3）、`feed`（16:9），支持 `==关键词==` 荧光高亮与 `--kicker` 痛点短标；
-  - 5 张清爽 3:4 轮播套图（`--cards-json`，`"theme": "poster"`）：图 1 `poster_cover`（大字痛点封面 + Top 3 剧透）+ 图 2–4 `spotlight`（1 页只讲 1 个 Top 狠货）+ 图 5 `quick_roundup`（其余条目一句话听个响 + 扣数字互动卡）。
+  - 5 张清爽 3:4 轮播套图（`--cards-json`，`"theme": "poster"`）：图 1 `poster_cover`（大字痛点封面 + Top 3 剧透）+ 图 2–4 `spotlight`（1 页只讲 1 个 Top 狠货）+ 图 5 `quick_roundup`（其余条目「加长清晰 2 行版」一句话听个响：每条约 **45–55 字**讲清干了啥、关键数字与实在门槛，告别看不懂的 20 字电报体；渲染器按 `≥9` / `≥11` 条自动微缩防溢出 + 扣数字互动卡）。
 - `<SKILL_DIR>/references/platforms/`：各平台独立写作提示词模板：
   - [微信公众号长文 + 贴图（小绿书）](references/platforms/wechat.md)（`sau wechat upload-article` + `sau wechat upload-note`，均默认 `--no-broadcast` 不群发）
   - [小红书 5 张大字报清爽图文](references/platforms/xiaohongshu.md)（`sau xiaohongshu upload-note --draft` + `open-draft`）
@@ -146,7 +146,7 @@ python3 <SKILL_DIR>/scripts/fetch_daily.py --out-dir <OUT_DIR>/data
 - **登录命令差异**：`sau wechat login --account main --timeout 600` **不接受** `--headed`（默认即有头）；`sau qiehao login --account main --timeout 600 --headed` 接受 `--headed`。
 - **核验参数差异**：`douyin`、`baijiahao`、`toutiao` 的 `verify` **不传** `--limit`；`kuaishou`、`qiehao`、`bilibili` 的 `verify` 传 `--limit 5`；`dayu upload-article` **不传** `--result`，取 stdout 返回的 `result_file` 传给 `sau dayu verify --result <path> --timeout 60 --headless`。
 - **快手并发核验超时**：多平台同时 `verify` 时若快手偶发 `list_api_timeout`，单独重跑一次只读 `sau kuaishou verify` 即可通过，切勿重发。
-- **2.0 `poster` 5 卡 JSON 字段**：`deck.json` 顶层设 `"theme": "poster"`，5 张卡类型为 `01_cover.png`（`poster_cover`）、`02_top1.png`–`04_top3.png`（`spotlight`）、`05_quick_roundup.png`（`quick_roundup`）；状态色字段（`verdict_tone` / `tone`）仅接受 `"green"` / `"amber"` / `"rose"`，标题/摘要可用 `==关键词==` 渲染荧光高亮。
+- **2.0 `poster` 5 卡 JSON 字段**：`deck.json` 顶层设 `"theme": "poster"`，5 张卡类型为 `01_cover.png`（`poster_cover`）、`02_top1.png`–`04_top3.png`（`spotlight`）、`05_quick_roundup.png`（`quick_roundup`）；状态色字段（`verdict_tone` / `tone`）仅接受 `"green"` / `"amber"` / `"rose"`，标题/摘要可用 `==关键词==` 渲染荧光高亮。末页 `quick_roundup` 每条 `text` 建议 **45–55 字**（稳定排成清晰 2 行，讲清「干了啥 + 关键数字 + 实在门槛/劝退点」，不要硬压成单行电报体）；渲染器在剩余条目 `≥9` / `≥11` 条时会自动切换紧凑字号防溢出。
 - **无人值守防连环超时**：若首个桌面扫码窗因管理员不在电脑旁超时，保存阶段回执并等待用户回复后再继续，不要连续弹出后续交互窗口空等超时。
 
 ## 移交给其他 Agent 的直接启动指令示例
