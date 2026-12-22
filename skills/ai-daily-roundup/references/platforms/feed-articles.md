@@ -57,7 +57,7 @@ sau dayu upload-article --account main \
   --theme plain --source AI生成 --cover-indices 1 --headless
 sau dayu verify --account main --result <result_file.json> --timeout 60 --headless
 
-# 4. 企鹅号（纯无头；单会话不可并发；4 标签各 <= 8 字）
+# 4. 企鹅号（纯无头；单会话不可并发；4 标签各 <= 8 字；注：现阶段定时日更因零阅读暂跳过，CLI 全能力完整保留供按需单发）
 sau qiehao upload-article --account main \
   --title "<24-38字痛点干货标题>" \
   --content-file <DATE>_feed_昨日AI相关新内容.md \
