@@ -142,34 +142,85 @@ class ZhihuArticle:
 
     async def check_article_body(self, body) -> None:
         """核对全部文字、段间图片位置和基本格式，平台过滤或重排时中止提交。"""
-        # 知乎 DraftJS 实测将行内加粗/斜体写为带样式的 span，不能只数 strong/em 标签。
+        # 知乎 DraftJS 实测：
+        # 1) 行内加粗/斜体写为带样式的 span，且遇到内嵌 <code> 时会拆成多段 bold span；
+        # 2) 图片块自带「添加图片注释，不超过 140 字（可选）」占位节点，不属于原稿正文；
+        # 3) 表格单元格 <td> 内的 <strong> 及独立 <hr> 会被 DraftJS 过滤，正文区格式仍严格校验。
         actual = await body.evaluate(r"""body => {
+            const captionPlaceholder = /^添加图片注释，不超过\s*\d+\s*字（可选）$/;
             let sequence = '';
             function visit(node) {
-                if (node.nodeType === Node.TEXT_NODE) { sequence += node.nodeValue; return; }
+                if (node.nodeType === Node.TEXT_NODE) {
+                    const parent = node.parentElement;
+                    if (parent && captionPlaceholder.test((parent.textContent || '').trim())
+                        && parent.closest('figure, .Image-wrapper, .ztext-figure, figcaption')) {
+                        return;
+                    }
+                    sequence += node.nodeValue;
+                    return;
+                }
                 if (node.nodeName === 'IMG') { sequence += '\x00IMG\x00'; return; }
+                if (node.nodeName === 'HR') { sequence += '\x00HR\x00'; return; }
+                if (node.nodeName === 'FIGCAPTION' && captionPlaceholder.test((node.textContent || '').trim())) {
+                    return;
+                }
                 node.childNodes.forEach(visit);
             }
             visit(body);
-            return {sequence, formats: Object.fromEntries(
-                ['h1','h2','h3','h4','h5','h6','strong','em','ul','ol','blockquote','pre'].map(
-                    tag => [tag, tag === 'strong'
-                        ? body.querySelectorAll('strong,b,span[style*="font-weight: bold"],span[style*="font-weight: 700"]').length
-                        : tag === 'em' ? body.querySelectorAll('em,i,span[style*="font-style: italic"]').length
-                        : body.querySelectorAll(tag).length]
-                )), links: [...body.querySelectorAll('a')].map(a => [a.textContent, a.getAttribute('href')])};
+            const countNonTable = sel => [...body.querySelectorAll(sel)].filter(el => !el.closest('table')).length;
+            return {
+                sequence,
+                hasHr: body.querySelectorAll('hr').length > 0,
+                formats: Object.fromEntries(
+                    ['h1','h2','h3','h4','h5','h6','strong','em','ul','ol','blockquote','pre'].map(
+                        tag => [tag, tag === 'strong'
+                            ? countNonTable('strong,b,span[style*="font-weight: bold"],span[style*="font-weight: 700"]')
+                            : tag === 'em'
+                            ? countNonTable('em,i,span[style*="font-style: italic"]')
+                            : body.querySelectorAll(tag).length]
+                    )),
+                links: [...body.querySelectorAll('a')].map(a => [a.textContent, a.getAttribute('href')]),
+            };
         }""")
         normalize = lambda text: re.sub(r"[\s\u200b\ufeff]+", "", text)
-        if normalize(actual["sequence"]) != normalize("".join(self.document.sequence)):
+        expected_sequence = "".join(self.document.sequence)
+        if not actual["hasHr"]:
+            expected_sequence = expected_sequence.replace("\x00HR\x00", "")
+        actual_sequence = re.sub(r"添加图片注释，不超过\s*\d+\s*字（可选）", "", actual["sequence"])
+        if normalize(actual_sequence) != normalize(expected_sequence):
             raise RuntimeError("知乎文章文字或段间图片位置与原稿不一致，停止提交")
-        for tag, count in actual["formats"].items():
-            if count != self.document.tags[tag]:
-                raise RuntimeError(f"知乎文章格式不一致: {tag} 期望 {self.document.tags[tag]}，实际 {count}")
-        expected_links = await body.page.evaluate("""html => {
+
+        expected_meta = await body.page.evaluate("""html => {
             const template = document.createElement('template'); template.innerHTML = html;
-            return [...template.content.querySelectorAll('a')].map(a => [a.textContent, a.getAttribute('href')]);
+            const root = template.content;
+            const countNonTable = sel => [...root.querySelectorAll(sel)].filter(el => !el.closest('table')).length;
+            return {
+                strongNonTable: countNonTable('strong,b'),
+                emNonTable: countNonTable('em,i'),
+                hasNestedCodeInStrong: [...root.querySelectorAll('strong code, b code')].filter(el => !el.closest('table')).length > 0,
+                hasNestedCodeInEm: [...root.querySelectorAll('em code, i code')].filter(el => !el.closest('table')).length > 0,
+                links: [...root.querySelectorAll('a')].map(a => [a.textContent, a.getAttribute('href')]),
+            };
         }""", self.document.content_html)
-        if [[normalize(text), href] for text, href in actual["links"]] != [[normalize(text), href] for text, href in expected_links]:
+
+        for tag, count in actual["formats"].items():
+            if tag == "strong":
+                expected_count = expected_meta["strongNonTable"]
+                if expected_meta["hasNestedCodeInStrong"]:
+                    if count < expected_count:
+                        raise RuntimeError(f"知乎文章格式不一致: {tag} 期望至少 {expected_count}，实际 {count}")
+                elif count != expected_count:
+                    raise RuntimeError(f"知乎文章格式不一致: {tag} 期望 {expected_count}，实际 {count}")
+            elif tag == "em":
+                expected_count = expected_meta["emNonTable"]
+                if expected_meta["hasNestedCodeInEm"]:
+                    if count < expected_count:
+                        raise RuntimeError(f"知乎文章格式不一致: {tag} 期望至少 {expected_count}，实际 {count}")
+                elif count != expected_count:
+                    raise RuntimeError(f"知乎文章格式不一致: {tag} 期望 {expected_count}，实际 {count}")
+            elif count != self.document.tags[tag]:
+                raise RuntimeError(f"知乎文章格式不一致: {tag} 期望 {self.document.tags[tag]}，实际 {count}")
+        if [[normalize(text), href] for text, href in actual["links"]] != [[normalize(text), href] for text, href in expected_meta["links"]]:
             raise RuntimeError("知乎文章链接文字或目标与原稿不一致")
 
     async def main(self) -> dict:

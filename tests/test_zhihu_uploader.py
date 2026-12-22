@@ -105,3 +105,33 @@ class ZhihuArticleContentTests(unittest.IsolatedAsyncioTestCase):
                         await app.check_article_body(page.locator("body"))
                 finally:
                     await browser.close()
+
+    async def test_draftjs_caption_placeholder_hr_and_table_bold_are_accepted(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "one.png").write_bytes(b"local resource")
+            source = root / "article.html"
+            source.write_text(
+                '<h2>标题</h2><p><strong>动态 <code>import()</code> 懒加载</strong></p>'
+                '<img src="one.png"><hr>'
+                '<table><thead><tr><th>列</th></tr></thead><tbody><tr><td><strong>单元格</strong></td></tr></tbody></table>',
+                encoding="utf-8",
+            )
+            app = ZhihuArticle("文章", source, root / "account.json")
+            app.document = load_article(source)
+            # 模拟真实知乎 DraftJS：加图片注释占位文本、丢弃 <hr>、拆分含 code 的加粗、去掉 td 内 <strong>。
+            simulated_draftjs = (
+                '<h2>标题</h2>'
+                '<p><span style="font-weight: bold">动态 </span><code>import()</code>'
+                '<span style="font-weight: bold"> 懒加载</span></p>'
+                '<figure><img src="https://pic.zhimg.com/one.png"><figcaption>添加图片注释，不超过 140 字（可选）</figcaption></figure>'
+                '<table><thead><tr><th>列</th></tr></thead><tbody><tr><td>单元格</td></tr></tbody></table>'
+            )
+            async with async_playwright() as playwright:
+                browser = await playwright.chromium.launch(executable_path=LOCAL_CHROME_PATH or None, channel="chrome", headless=True)
+                try:
+                    page = await browser.new_page()
+                    await page.set_content(simulated_draftjs)
+                    await app.check_article_body(page.locator("body"))
+                finally:
+                    await browser.close()
