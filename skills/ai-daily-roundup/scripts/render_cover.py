@@ -779,47 +779,83 @@ POSTER_DECK_CSS = """
   .qr-title { font-size: 46px; font-weight: 900; color: #0f172a; line-height: 1.2; }
   .qr-sub { font-size: 25px; font-weight: 700; color: #4b5563; }
   .qr-list {
-    flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 11px;
-    padding: 22px 26px; border-radius: 22px;
+    flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 9px;
+    padding: 18px 24px; border-radius: 22px;
     background: #ffffff; border: 3px solid #111827; box-shadow: 7px 7px 0 #111827;
   }
-  .qr-list.compact {
-    gap: 8px;
-    padding: 16px 22px;
+  .qr-list.spacious {
+    gap: 16px;
+    padding: 24px 26px;
   }
-  .qr-list.dense {
+  .qr-list.roomy {
+    gap: 11px;
+    padding: 18px 24px;
+  }
+  .qr-list.compact {
     gap: 6px;
     padding: 14px 20px;
   }
-  .qr-row {
-    display: flex; align-items: baseline; gap: 14px;
-    padding: 11px 14px; border-radius: 12px; background: #f8fafc;
-    border-left: 6px solid #94a3b8;
-    font-size: 23px; line-height: 1.42; color: #1f2937; font-weight: 600;
+  .qr-list.dense {
+    gap: 5px;
+    padding: 12px 18px;
   }
+  .qr-row {
+    display: flex; align-items: baseline; gap: 12px;
+    padding: 9px 13px; border-radius: 12px; background: #f8fafc;
+    border-left: 6px solid #94a3b8;
+    font-size: 21px; line-height: 1.36; color: #1f2937; font-weight: 600;
+  }
+  .qr-list.spacious .qr-row,
+  .qr-list.roomy .qr-row {
+    flex-direction: column;
+    align-items: stretch;
+    border-left-width: 7px;
+    border-radius: 16px;
+  }
+  .qr-list.spacious .qr-row {
+    padding: 18px 22px;
+    gap: 9px;
+    font-size: 25px;
+    line-height: 1.48;
+  }
+  .qr-list.roomy .qr-row {
+    padding: 13px 20px;
+    gap: 6px;
+    font-size: 23px;
+    line-height: 1.42;
+  }
+  .qr-row-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .qr-list.spacious .qr-name { font-size: 28px; line-height: 1.25; }
+  .qr-list.roomy .qr-name { font-size: 25px; line-height: 1.25; }
+  .qr-row-body { color: #1f2937; font-weight: 600; }
   .qr-list.compact .qr-row {
-    padding: 9px 13px;
-    font-size: 22px;
-    line-height: 1.38;
+    padding: 7px 12px;
+    font-size: 19px;
+    line-height: 1.32;
+    gap: 10px;
   }
   .qr-list.dense .qr-row {
-    padding: 7px 12px;
-    font-size: 20px;
-    line-height: 1.34;
-    gap: 11px;
+    padding: 5px 10px;
+    font-size: 17.5px;
+    line-height: 1.28;
+    gap: 9px;
   }
   .qr-row.green { border-left-color: #10b981; background: #f0fdf4; }
   .qr-row.amber { border-left-color: #f59e0b; background: #fffbeb; }
   .qr-row.rose  { border-left-color: #e11d48; background: #fff1f2; }
   .qr-name { font-weight: 900; color: #0f172a; flex-shrink: 0; }
   .qr-tag {
-    flex-shrink: 0; font-size: 18px; font-weight: 800; padding: 2px 9px; border-radius: 6px;
+    flex-shrink: 0; font-size: 17px; font-weight: 800; padding: 2px 9px; border-radius: 6px;
     background: #e2e8f0; color: #334155;
   }
-  .qr-list.dense .qr-tag {
-    font-size: 16px;
-    padding: 2px 7px;
-  }
+  .qr-list.spacious .qr-tag { font-size: 20px; padding: 3px 11px; border-radius: 8px; }
+  .qr-list.roomy .qr-tag { font-size: 18px; padding: 2px 10px; border-radius: 7px; }
+  .qr-list.compact .qr-tag { font-size: 16px; padding: 2px 7px; }
+  .qr-list.dense .qr-tag { font-size: 15px; padding: 1px 6px; }
   .qr-row.green .qr-tag { background: #dcfce7; color: #166534; }
   .qr-row.amber .qr-tag { background: #fef3c7; color: #92400e; }
   .qr-row.rose .qr-tag  { background: #ffe4e6; color: #9f1239; }
@@ -945,6 +981,18 @@ def build_poster_deck_card_html(deck: dict[str, Any], card: dict[str, Any], inde
         title_html = format_highlights(card.get("title", "顺带一提：其余动态一句话听个响"))
         sub = html.escape(str(card.get("subtitle", "替你过滤掉参数废话，知道值不值得等就行")))
         items_list = card.get("items") or []
+        list_cls = "qr-list"
+        stacked = False
+        if len(items_list) <= 4:
+            list_cls = "qr-list spacious"
+            stacked = True
+        elif len(items_list) == 5:
+            list_cls = "qr-list roomy"
+            stacked = True
+        elif len(items_list) >= 11:
+            list_cls = "qr-list dense"
+        elif len(items_list) >= 9:
+            list_cls = "qr-list compact"
         rows_html = []
         for it in items_list:
             tone = it.get("tone", "amber")
@@ -953,15 +1001,18 @@ def build_poster_deck_card_html(deck: dict[str, Any], card: dict[str, Any], inde
             tag = html.escape(str(it.get("tag", "观望")))
             name = html.escape(str(it.get("name", "")))
             one_liner = format_highlights(it.get("text", ""))
-            rows_html.append(
-                f'<div class="qr-row {tone}"><span class="qr-tag">{tag}</span>'
-                f'<div><span class="qr-name">{name}：</span>{one_liner}</div></div>'
-            )
-        list_cls = "qr-list"
-        if len(items_list) >= 11:
-            list_cls = "qr-list dense"
-        elif len(items_list) >= 9:
-            list_cls = "qr-list compact"
+            if stacked:
+                rows_html.append(
+                    f'<div class="qr-row {tone}">'
+                    f'<div class="qr-row-head"><span class="qr-tag">{tag}</span><span class="qr-name">{name}</span></div>'
+                    f'<div class="qr-row-body">{one_liner}</div>'
+                    f'</div>'
+                )
+            else:
+                rows_html.append(
+                    f'<div class="qr-row {tone}"><span class="qr-tag">{tag}</span>'
+                    f'<div><span class="qr-name">{name}：</span>{one_liner}</div></div>'
+                )
         cta_box = format_highlights(card.get("cta_box", "评论区扣个数字：今天你最想先试哪个？ ① / ② / ③"))
         main_html = f"""
         <div class="qr-head">

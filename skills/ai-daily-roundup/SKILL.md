@@ -33,7 +33,8 @@ summary: 一份素材源 + 反幻觉事实层 + v2.3「技术能力先行 · 价
 - `<SKILL_DIR>/scripts/cleanup_old.py`：按文件名中 `YYYY-MM-DD` 安全清理过期历史产物。
 - `<SKILL_DIR>/scripts/render_cover.py`：基于 Patchright/Chrome 零成本渲染高清中文封面与卡片，默认 `poster` 浅底大字报风格（保留 `--theme tech` 兼容）：
   - 单图封面：`wechat`（2.35:1）、`bjh`（4:3）、`feed`（16:9），支持 `==关键词==` 荧光高亮与 `--kicker` 痛点短标；
-  - 5 张清爽 3:4 轮播套图（`--cards-json`，`"theme": "poster"`）：图 1 `poster_cover`（大字痛点封面 + Top 3 剧透）+ 图 2–4 `spotlight`（1 页只讲 1 个 Top 狠货）+ 图 5 `quick_roundup`（其余条目「加长清晰 2 行版」一句话听个响：每条约 **45–55 字**讲清干了啥、关键数字与实在门槛，告别看不懂的 20 字电报体；渲染器按 `≥9` / `≥11` 条自动微缩防溢出 + 扣数字互动卡）。
+  - 5 张清爽 3:4 轮播套图（`--cards-json`，`"theme": "poster"`）：图 1 `poster_cover`（大字痛点封面 + Top 3 剧透）+ 图 2–4 `spotlight`（1 页只讲 1 个 Top 狠货）+ 图 5 `quick_roundup`（其余全部条目**不删减**，统一按「**到底是干啥的 + 能做啥 + 值不值得碰/门槛在哪**」三步大白话写清，去黑话跑分，标题保持干净的「顺带一提：另外 N 条一句话听个响」，**不要**在标题里自夸写「说人话」；渲染器内置 **5 档自适应排版**：≤4 条大卡片 75–90 字、5 条中卡片 65–85 字、6–8 条标准 55–75 字、9–10 条紧凑 55–72 字、≥11 条高密 50–68 字，条数少字体大、条数多字体微缩，不裁切不留巨洞 + 扣数字互动卡）。
+- `<SKILL_DIR>/scripts/send_telegram.py`：将每日产出的 5 张 3:4 浅底大字报相册（`sendMediaGroup`）与可直接复制的「小红书标题 + 正文 + 6 话题标签」（`sendMessage`）推送到本机已配置的 Telegram 私聊（自动读取环境变量或 `~/.hermes/.env`，严禁输出 Token），方便手机端 10 秒存图粘贴手动发小红书。
 - `<SKILL_DIR>/references/platforms/`：各平台独立写作提示词模板：
   - [微信公众号长文 + 贴图（小绿书）](references/platforms/wechat.md)（`sau wechat upload-article` + `sau wechat upload-note`，均默认 `--no-broadcast` 不群发）
   - [小红书 5 张大字报清爽图文](references/platforms/xiaohongshu.md)（`sau xiaohongshu upload-note --draft` + `open-draft`）
@@ -114,7 +115,7 @@ python3 <SKILL_DIR>/scripts/fetch_daily.py --out-dir <OUT_DIR>/data
 > **现阶段定时日更实战建议（重要：基于近期经验的默认策略，非能力受限）**
 > 本仓库与 `sau` CLI 完整保留全部 **9 平台（10 发布项）**的自动/半自动发布与核验能力；但结合近期实测数据与风控反馈，**暂时建议「每日定时任务」按以下 7 平台 7 发精简执行**（有需要时随时可单独点名调用完整能力）：
 > 1. **微信公众号：定时任务暂只发 5 图贴图（不发长文）**——实测近期公众号推荐流中「5 图大字报贴图（小绿书，`upload-note`）」阅读量明显优于纯长文，且每天只需管理员扫码一次。长文（`upload-article`）能力完整保留，遇到重点选题或有需要时单独再发即可。
-> 2. **小红书：定时任务暂时暂停自动化脚本**——实测近期小红书创作者后台对机房 IP + 自动化浏览器风控极严，已出现提示「检测到使用脚本自动浏览查看或发布内容」导致封号的情况。暂时建议定时任务**完全跳过任何 `sau xiaohongshu` 命令**（含 `check`/`upload-note`/`verify`/`open-draft`），仅照常将 5 张 3:4 浅底大字报套图与短正文生成落盘本地，供账号恢复后通过手机 App 或家用网络普通浏览器手动发布。
+> 2. **小红书：定时任务暂时暂停自动化脚本，改为自动推 Telegram 方便手机手动发**——实测近期小红书创作者后台对机房 IP + 自动化浏览器风控极严，已出现提示「检测到使用脚本自动浏览查看或发布内容」导致封号的情况。暂时建议定时任务**完全跳过任何 `sau xiaohongshu` 命令**（含 `check`/`upload-note`/`verify`/`open-draft`），在产图与视觉抽查完成后直接运行 `scripts/send_telegram.py` 将 5 张 3:4 浅底大字报套图 + 可直接复制的标题、正文和话题标签推送至 Telegram，手机存图粘贴即可在小红书 App 手动发布。
 > 3. **企鹅号：定时任务暂时暂停发布**——实测近期企鹅号自然推荐流量极低（连续零阅读），且会话失效需单独扫码维护，投入产出比偏低。暂时建议定时任务跳过 `sau qiehao`（`check`/`upload-article`/`verify`），保留全部 CLI 能力供有需要时随时单发。
 
 发布前务必用 Python 校验全部平台硬上限，并视觉抽查渲染图片无裁切/无孤行：
@@ -147,12 +148,12 @@ python3 <SKILL_DIR>/scripts/fetch_daily.py --out-dir <OUT_DIR>/data
 - **登录命令差异**：`sau wechat login --account main --timeout 600` **不接受** `--headed`（默认即有头）；`sau qiehao login --account main --timeout 600 --headed` 接受 `--headed`。
 - **核验参数差异**：`douyin`、`baijiahao`、`toutiao` 的 `verify` **不传** `--limit`；`kuaishou`、`qiehao`、`bilibili` 的 `verify` 传 `--limit 5`；`dayu upload-article` **不传** `--result`，取 stdout 返回的 `result_file` 传给 `sau dayu verify --result <path> --timeout 60 --headless`。
 - **快手并发核验超时**：多平台同时 `verify` 时若快手偶发 `list_api_timeout`，单独重跑一次只读 `sau kuaishou verify` 即可通过，切勿重发。
-- **2.0 `poster` 5 卡 JSON 字段**：`deck.json` 顶层设 `"theme": "poster"`，5 张卡类型为 `01_cover.png`（`poster_cover`）、`02_top1.png`–`04_top3.png`（`spotlight`）、`05_quick_roundup.png`（`quick_roundup`）；状态色字段（`verdict_tone` / `tone`）仅接受 `"green"` / `"amber"` / `"rose"`，标题/摘要可用 `==关键词==` 渲染荧光高亮。末页 `quick_roundup` 每条 `text` 建议 **45–55 字**（稳定排成清晰 2 行，讲清「干了啥 + 关键数字 + 实在门槛/劝退点」，不要硬压成单行电报体）；渲染器在剩余条目 `≥9` / `≥11` 条时会自动切换紧凑字号防溢出。
+- **2.0 `poster` 5 卡 JSON 字段**：`deck.json` 顶层设 `"theme": "poster"`，5 张卡类型为 `01_cover.png`（`poster_cover`）、`02_top1.png`–`04_top3.png`（`spotlight`）、`05_quick_roundup.png`（`quick_roundup`）；状态色字段（`verdict_tone` / `tone`）仅接受 `"green"` / `"amber"` / `"rose"`，标题/摘要/末页正文中均可使用 `==关键词==` 渲染荧光高亮。末页 `quick_roundup` **全部保留当日剩余条目**，标题保持「顺带一提：另外 ==N 条==一句话听个响」（不要自夸写「说人话」），每条正文严格用大白话写清「**到底是干啥的 + 能做啥 + 值不值得碰/门槛在哪**」（避开难懂跑分与黑话）；渲染器按条数自动 5 档缩放（≤4 条大卡片可写 75–90 字、5 条中卡片 65–85 字、6–8 条 55–75 字、9–10 条 55–72 字、≥11 条 50–68 字），条数少字更大、条数多字微缩且不溢出。
 - **无人值守防连环超时**：若首个桌面扫码窗因管理员不在电脑旁超时，保存阶段回执并等待用户回复后再继续，不要连续弹出后续交互窗口空等超时。
 
 ## 移交给其他 Agent 的直接启动指令示例
 
 换任何新会话或支持 Skill 的智能体，拉取本仓库并完成环境配置后，直接发送以下指令即可按当前实战推荐的 **7 平台 7 发（定时日更建议策略）** 一键执行（如需临时补发公众号长文、企鹅号或启用小红书脚本，直接口头说明即可，全套能力均完整保留）：
 
-> 请严格按 `skills/ai-daily-roundup/SKILL.md`（v2.3 技术先行 · 价值紧跟 · 标题去广告化）与 `references/platforms/` 下模板，执行今日 AI 日报分发（账号 `main`，工作目录 `/data/agentdesk/ai-daily`）。按现阶段实战建议默认执行 **7 平台 7 发**：先检查北京时间昨日防重回执，拉取昨日 `jiazhuangai.com` 全部文章并并发体检 7 个活跃平台登录态（**暂时跳过小红书任何命令**以规避机房 IP + 自动化风控封号，并**暂时跳过企鹅号**因近期零阅读暂缓分发）；标题与封面主标题务必**先突出具体技术动作/新能力**（如「DeepSeek会点鼠标」「混元直出透明底」），**严禁开头砸「免费/两毛/0元/省XX%」以免被推荐流判成软广限流**，再在副标题与正文里按「实在帮算账的朋友口吻 + 实用类先技术再算价值账/硬核类聊看点不硬拗 + 极简 1 句开场 + Top 3 精讲 + 其余一句话听个响（末页每条 45–55 字清晰 2 行）+ 常见术语不多嘴科普、生僻指标顺手翻人话」写稿，并渲染 2.0 浅底大字报封面（`bjh` 4:3、`feed` 16:9）与 5 张 3:4 套图（同步留存本地方便后续手动发小红书）；机检字数与大鱼白名单后按三波错峰发布并核验全 6 个自动平台（抖音图文、快手图文、百家号、大鱼号、B站专栏，以及今日头条 `sau toutiao upload-note` 5 图微头条并 `verify --type weitoutiao`）；微信公众号因目前贴图阅读量更佳，定时任务默认**只发 5 图贴图**（`sau wechat upload-note --no-broadcast`，避开连续「图一/图二」字样，登录失效直接拉扫码不要等），长文仅在明确要求时再发，最后写入防重回执。
+> 请严格按 `skills/ai-daily-roundup/SKILL.md`（v2.3 技术先行 · 价值紧跟 · 标题去广告化）与 `references/platforms/` 下模板，执行今日 AI 日报分发（账号 `main`，工作目录 `/data/agentdesk/ai-daily`）。按现阶段实战建议默认执行 **7 平台 7 发 + 小红书素材自动推 Telegram**：先检查北京时间昨日防重回执，拉取昨日 `jiazhuangai.com` 全部文章并并发体检 7 个活跃平台登录态（**暂时跳过小红书任何命令**以规避机房 IP + 自动化风控封号，并**暂时跳过企鹅号**因近期零阅读暂缓分发）；标题与封面主标题务必**先突出具体技术动作/新能力**（如「DeepSeek会点鼠标」「混元直出透明底」），**严禁开头砸「免费/两毛/0元/省XX%」以免被推荐流判成软广限流**，再在副标题与正文里按「实在帮算账的朋友口吻 + 实用类先技术再算价值账/硬核类聊看点不硬拗 + 极简 1 句开场 + Top 3 精讲 + 其余全部保留用大白话讲清干啥的/能做啥/门槛在哪（末页标题保持「一句话听个响」不要写「说人话」，渲染器按条数 5 档自适应缩放）+ 常见术语不多嘴科普、生僻指标顺手翻人话」写稿，并渲染 2.0 浅底大字报封面（`bjh` 4:3、`feed` 16:9）与 5 张 3:4 套图；机检与视觉抽查通过后，先执行 `scripts/send_telegram.py` 将小红书 5 张套图与标题正文标签推到 Telegram 供手机手动发，再按三波错峰发布并核验全 6 个自动平台（抖音图文、快手图文、百家号、大鱼号、B站专栏，以及今日头条 `sau toutiao upload-note` 5 图微头条并 `verify --type weitoutiao`）；微信公众号因目前贴图阅读量更佳，定时任务默认**只发 5 图贴图**（`sau wechat upload-note --no-broadcast`，避开连续「图一/图二」字样，登录失效直接拉扫码不要等），长文仅在明确要求时再发，最后写入防重回执。
 

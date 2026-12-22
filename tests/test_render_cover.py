@@ -1,4 +1,4 @@
-"""Unit tests for poster quick_roundup adaptive density layout in render_cover.py."""
+"""Unit tests for poster quick_roundup 5-tier adaptive density layout in render_cover.py."""
 from __future__ import annotations
 
 import importlib.util
@@ -18,7 +18,7 @@ def _make_items(count: int) -> list[dict[str, str]]:
             "tone": "amber",
             "tag": f"标签{i}",
             "name": f"项目{i}",
-            "text": "这是一条约四十五到五十五字的清晰两行说明，讲清楚发生了什么事、核心指标以及普通人上手的门槛。",
+            "text": "这是一条通俗易懂的拆解说明：讲清楚它到底是干啥的、普通人能拿来做啥、核心成本和门槛在哪。",
         }
         for i in range(1, count + 1)
     ]
@@ -26,7 +26,7 @@ def _make_items(count: int) -> list[dict[str, str]]:
 
 class QuickRoundupAdaptiveDensityTests(unittest.TestCase):
     def _build_html(self, item_count: int) -> str:
-        deck = {"theme": "poster", "brand": "小汪玩Ai", "date": "2026.12.20", "count": item_count + 3}
+        deck = {"theme": "poster", "brand": "小汪玩Ai", "date": "2026.12.21", "count": item_count + 3}
         card = {
             "filename": "05_quick_roundup.png",
             "type": "quick_roundup",
@@ -35,11 +35,23 @@ class QuickRoundupAdaptiveDensityTests(unittest.TestCase):
         }
         return render_cover.build_poster_deck_card_html(deck, card, 5, 5)
 
-    def test_up_to_8_items_uses_default_list_class(self) -> None:
-        html_out = self._build_html(8)
-        self.assertIn('<div class="qr-list">', html_out)
-        self.assertNotIn("qr-list compact", html_out)
-        self.assertNotIn("qr-list dense", html_out)
+    def test_up_to_4_items_uses_spacious_stacked_cards(self) -> None:
+        for count in (3, 4):
+            html_out = self._build_html(count)
+            self.assertIn('<div class="qr-list spacious">', html_out)
+            self.assertIn('<div class="qr-row-head">', html_out)
+            self.assertIn('<div class="qr-row-body">', html_out)
+
+    def test_5_items_uses_roomy_stacked_cards(self) -> None:
+        html_out = self._build_html(5)
+        self.assertIn('<div class="qr-list roomy">', html_out)
+        self.assertIn('<div class="qr-row-head">', html_out)
+
+    def test_6_to_8_items_uses_default_inline_list_class(self) -> None:
+        for count in (6, 7, 8):
+            html_out = self._build_html(count)
+            self.assertIn('<div class="qr-list">', html_out)
+            self.assertNotIn('<div class="qr-row-head">', html_out)
 
     def test_9_to_10_items_uses_compact_list_class(self) -> None:
         for count in (9, 10):
