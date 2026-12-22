@@ -139,6 +139,28 @@ class WechatArticle:
             if not closed:
                 break
 
+    async def _confirm_content_structure_dialog(
+        self, page: Page, button_pattern: str = r"^(继续插入|继续发表)$"
+    ) -> bool:
+        """微信新版编辑器在粘贴或发表含表格/特殊宽度排版时可能弹出「内容结构检测」，自动点击继续按钮。"""
+        for root_sel in (".weui-desktop-dialog:visible", "#js_vue_dialog"):
+            dialog = page.locator(root_sel).filter(has_text="内容结构检测").first
+            try:
+                if await dialog.count() < 1 or not await dialog.is_visible():
+                    continue
+                btn = dialog.locator("button:visible").filter(
+                    has_text=re.compile(button_pattern)
+                ).first
+                if await btn.count() and await btn.is_visible():
+                    await btn.click()
+                    await page.wait_for_timeout(800)
+                    return True
+            except Exception as exc:
+                if _is_transient_locator_error(exc):
+                    continue
+                raise
+        return False
+
     async def fill_article_form(self, page: Page) -> None:
         """填写标题、摘要与正文；图片按原稿位置逐个上传。"""
         await self.dismiss_editor_popups(page)
@@ -184,6 +206,15 @@ class WechatArticle:
             new ClipboardItem({'text/html': new Blob([html], {type: 'text/html'})})
         ])""", "".join(parts))
         await body.press("ControlOrMeta+V")
+        # 新版微信编辑器粘贴含表格或宽度样式的富文本时，可能弹出「内容结构检测」拦截插入，需点击「继续插入」。
+        for _ in range(15):
+            if await self._confirm_content_structure_dialog(page, r"^(继续插入)$"):
+                await page.wait_for_timeout(500)
+                break
+            current_text = (await body.inner_text()).strip()
+            if current_text and current_text != "从这里开始写正文":
+                break
+            await page.wait_for_timeout(300)
 
         self.uploaded_images = []
         for index, (marker, image) in enumerate(insertions, 1):
@@ -446,6 +477,11 @@ class WechatArticle:
                     ).first
                     if await qr_dialog.count() and await qr_dialog.is_visible():
                         break
+
+                # 0) 新版「内容结构检测」提醒弹窗（「继续发表」常为 btn_default 次按钮），自动点击继续
+                if await self._confirm_content_structure_dialog(page, r"^(继续发表|继续插入)$"):
+                    modal_deadline = max(modal_deadline, time.monotonic() + 15.0)
+                    continue
 
                 # 1) 如仍有创作来源声明弹窗，自动按配置选择并确认
                 if await self._fill_creation_source_dialog(page):

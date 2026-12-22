@@ -269,5 +269,108 @@ class WechatPublishModalRaceTests(unittest.TestCase):
             self.assertIn("群发通知", str(ctx.exception))
 
 
+class _StructureDialogButton:
+    def __init__(self, text, clicked_log):
+        self._text = text
+        self._clicked_log = clicked_log
+        self.first = self
+
+    def filter(self, has_text=None):
+        if has_text and not has_text.search(self._text):
+            return _StructureDialogEmpty()
+        return self
+
+    async def count(self):
+        return 1
+
+    async def is_visible(self):
+        return True
+
+    async def click(self):
+        self._clicked_log.append(self._text)
+
+
+class _StructureDialogEmpty:
+    def __init__(self):
+        self.first = self
+
+    def filter(self, **kwargs):
+        return self
+
+    def locator(self, selector):
+        return self
+
+    async def count(self):
+        return 0
+
+    async def is_visible(self):
+        return False
+
+
+class _StructureDialogContainer:
+    def __init__(self, text, button_text, clicked_log):
+        self._text = text
+        self._button_text = button_text
+        self._clicked_log = clicked_log
+        self.first = self
+
+    def filter(self, has_text=None):
+        if isinstance(has_text, str) and has_text not in self._text:
+            return _StructureDialogEmpty()
+        return self
+
+    def locator(self, selector):
+        if "button" in selector:
+            return _StructureDialogButton(self._button_text, self._clicked_log)
+        return _StructureDialogEmpty()
+
+    async def count(self):
+        return 1
+
+    async def is_visible(self):
+        return True
+
+
+class _StructureDialogPage:
+    def __init__(self, button_text):
+        self._button_text = button_text
+        self.clicked = []
+
+    def locator(self, selector):
+        if selector == "#js_vue_dialog":
+            return _StructureDialogContainer(
+                "内容结构检测 第 36 段 存在溢出问题",
+                self._button_text,
+                self.clicked,
+            )
+        return _StructureDialogEmpty()
+
+    async def wait_for_timeout(self, ms):
+        return None
+
+
+class WechatStructureDialogTests(unittest.TestCase):
+    def test_confirm_structure_dialog_clicks_continue_insert(self):
+        helper = WechatArticle.__new__(WechatArticle)
+        page = _StructureDialogPage("继续插入")
+        handled = asyncio.run(helper._confirm_content_structure_dialog(page, r"^(继续插入)$"))
+        self.assertTrue(handled)
+        self.assertEqual(page.clicked, ["继续插入"])
+
+    def test_confirm_structure_dialog_clicks_continue_publish(self):
+        helper = WechatArticle.__new__(WechatArticle)
+        page = _StructureDialogPage("继续发表")
+        handled = asyncio.run(helper._confirm_content_structure_dialog(page, r"^(继续发表|继续插入)$"))
+        self.assertTrue(handled)
+        self.assertEqual(page.clicked, ["继续发表"])
+
+    def test_confirm_structure_dialog_ignores_unmatched_button(self):
+        helper = WechatArticle.__new__(WechatArticle)
+        page = _StructureDialogPage("取消")
+        handled = asyncio.run(helper._confirm_content_structure_dialog(page, r"^(继续插入)$"))
+        self.assertFalse(handled)
+        self.assertEqual(page.clicked, [])
+
+
 if __name__ == "__main__":
     unittest.main()
