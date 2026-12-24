@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 from pathlib import Path
 import unittest
 
 SCRIPT_PATH = Path(__file__).resolve().parents[1] / "skills" / "ai-daily-roundup" / "scripts" / "render_cover.py"
+DECK_EXAMPLE_PATH = Path(__file__).resolve().parents[1] / "skills" / "ai-daily-roundup" / "references" / "deck-example.json"
 SPEC = importlib.util.spec_from_file_location("render_cover", SCRIPT_PATH)
 assert SPEC is not None and SPEC.loader is not None
 render_cover = importlib.util.module_from_spec(SPEC)
@@ -62,6 +64,24 @@ class QuickRoundupAdaptiveDensityTests(unittest.TestCase):
         for count in (11, 12):
             html_out = self._build_html(count)
             self.assertIn('<div class="qr-list dense">', html_out)
+
+    def test_deck_example_json_renders_all_5_cards_cleanly(self) -> None:
+        deck = json.loads(DECK_EXAMPLE_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(deck["theme"], "poster")
+        self.assertEqual(deck["brand"], "小汪玩Ai")
+        cards = deck["cards"]
+        self.assertEqual(len(cards), 5)
+        self.assertEqual(
+            [c["type"] for c in cards],
+            ["poster_cover", "spotlight", "spotlight", "spotlight", "quick_roundup"],
+        )
+        qr = cards[-1]
+        self.assertNotIn("说人话", qr["title"])
+        self.assertNotIn("说人话", qr["subtitle"])
+        for idx, card in enumerate(cards, 1):
+            html_out = render_cover.build_deck_card_html(deck, card, idx, len(cards))
+            self.assertIn("小汪玩Ai", html_out)
+            self.assertNotIn("==", html_out)
 
 
 if __name__ == "__main__":

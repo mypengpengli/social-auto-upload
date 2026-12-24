@@ -92,18 +92,59 @@ flowchart LR
 
 ### 三波错峰并发策略（将多平台全量耗时压至 ~4–5 分钟）
 
-> **现阶段定时日更实战经验建议（非能力受限）**：本仓库完整支持全部 9 平台（含公众号长文 + 贴图双发、企鹅号图文、小红书本地草稿箱半自动发布）；但基于近期实战反馈，**暂时建议「每日定时任务」默认按 7 平台 7 发执行**：
-> - **微信公众号**：近期实测推荐流中 **5 图大字报贴图（小绿书，`upload-note`）阅读量明显优于纯长文**，定时任务暂时建议只发贴图（`--no-broadcast`），长文在有需要时随时单独发；
-> - **小红书**：近期机房 IP + 自动化浏览器易触发小红书创作者后台「脚本自动浏览/发布」封号风控，定时任务暂时建议跳过所有 `sau xiaohongshu` 命令，改为产图完成后通过内置 `scripts/send_telegram.py` 自动将 5 张大字报套图与标题文案推送至 Telegram，方便手机 App 直接存图粘贴发布；
-> - **企鹅号**：近期实测自然推荐流量极低（连续零阅读）且需单独维护登录态，定时任务暂时建议跳过 `sau qiehao`，完整发布与核验能力保留供有需要时随时调用。
+> **现阶段定时日更实战经验建议（非能力受限）**：本仓库完整支持全部 9 平台（含公众号长文 + 贴图双发、企鹅号图文、小红书本地草稿箱半自动发布）；但基于近期实战反馈，**当前定时任务默认按 7 平台 7 发 + 每日必推小红书素材至 Telegram 执行**（品牌统一 `小汪玩Ai`）：
+> - **微信公众号**：近期实测推荐流中 **5 图大字报贴图（小绿书，`upload-note`）阅读量明显优于纯长文**，定时任务默认只发贴图（`--no-broadcast`），长文在有需要时随时单独发；
+> - **今日头条**：日更默认发 **5 图微头条（`upload-note`）并勾选 `--first-publish`（头条首发，要求正文 ≥ 100 字）**，搭配 `--declarations ai`；
+> - **小红书**：近期机房 IP + 自动化浏览器易触发小红书创作者后台「脚本自动浏览/发布」封号风控，定时任务跳过所有 `sau xiaohongshu` 命令，改为产图与视觉复检通过后**每天必用**内置 `scripts/send_telegram.py` 将 5 张大字报套图与可复制标题正文标签推送至 Telegram，方便手机 App 直接存图粘贴发布；
+> - **企鹅号**：近期实测自然推荐流量极低（连续零阅读）且需单独维护登录态，定时任务跳过 `sau qiehao`，完整发布与核验能力保留供有需要时随时调用。
 
 1. **并发 `check`（~15s）**：只读会话检查并发执行（定时默认检查 7 个活跃平台，暂跳过小红书与企鹅号）。
-2. **集中产图 + Python 红线机检（~12s）**：一次性渲染 2.0 浅底大字报封面与 5 张 3:4 清爽套图，并由脚本校验各平台标题/正文字数与大鱼号禁用标签（禁止反引号 `` `code` `` 与斜体 `*em*`）。
+2. **集中产图 + Python 红线机检 + 视觉抽查（~12s）**：一次性渲染 2.0 浅底大字报封面与 5 张 3:4 清爽套图（JSON 字段样板见 [`skills/ai-daily-roundup/references/deck-example.json`](./skills/ai-daily-roundup/references/deck-example.json)），由脚本校验各平台标题/正文字数与大鱼号禁用标签，再逐张看图确认无断高亮、无拆词、无孤行后立即推送 Telegram。
 3. **三波错峰发布**（避免同时拉起过多 Chrome 导致 CPU 抖动超时）：
    - **Wave 1（纯无头 3 并发）**：`douyin` + `kuaishou` + `baijiahao`（按需启用小红书脚本时可加入 `xiaohongshu --draft`）
    - **Wave 2（纯无头 2 并发）**：`dayu` + `bilibili`（按需恢复企鹅号时可加入 `qiehao`）
-   - **Wave 3（有头错峰串行，`DISPLAY=:10.0`）**：先 `toutiao upload-note`（5 图微头条）→ 后 `wechat upload-note`（5 图贴图，停在管理员扫码步；按需发长文时可加跑 `wechat upload-article`）
+   - **Wave 3（有头错峰串行，`DISPLAY=:10.0`）**：先 `toutiao upload-note --declarations ai --first-publish`（5 图微头条勾选首发）→ 后 `wechat upload-note --no-broadcast`（5 图贴图，停在管理员扫码步；按需发长文时可加跑 `wechat upload-article`）
 4. **零等待并行 `verify`（~15s）**：等待微信扫码的同时后台并发核验 6 个全自动平台回执（按需启用小红书流时可于微信完成后执行 `sau xiaohongshu open-draft`）。
+
+---
+
+## 换 AI / 新 Agent 一键接手提示词（直接复制）
+
+如果你换了一个全新的 AI 工具或会话（Antigravity / Claude Code / Codex / OpenClaw / Cursor 等），不用重新口头解释所有习惯，直接把下面这段提示词发给它，它就会**自己去探索仓库里的规则、各平台提示词和出图脚本**，保证文风、浅底大字报样式和平台开关完全一致：
+
+### 一键自探索执行提示词（立刻跑一次）
+
+```text
+请先自己完整阅读本仓库里的以下文件，摸清我当前的全部写作风格、出图样式与平台设置，再执行今天的 AI 日报分发（账号 main，品牌「小汪玩Ai」，工作目录 /data/agentdesk/ai-daily）：
+1. skills/ai-daily-roundup/SKILL.md（总控规则、v2.3 技术先行/去广告化、零 AI 腔红线、当前 7 平台开关与三波编排）
+2. skills/ai-daily-roundup/references/platforms/ 下全部平台写作模板
+3. skills/ai-daily-roundup/references/deck-example.json（5 张 3:4 浅底大字报字段样板）
+4. skills/ai-daily-roundup/scripts/render_cover.py 与 scripts/send_telegram.py
+5. 对应平台的 skills/*-upload/SKILL.md
+
+执行时务必严守以下当前设置：
+- 汇总北京时间昨天 jiazhuangai.com 全部文章，先查防重回执；
+- 品牌和作者统一用「小汪玩Ai」，严禁 AI 套话，标题先讲具体技术能力不砸价格促销词，末页全保留其余条目且标题不写「说人话」；
+- 用 render_cover.py 渲染 4:3 / 16:9 封面与 5 张 3:4 浅底大字报，并逐张看图复检（无断高亮、无拆词、无孤行、无溢出）；
+- 视觉通过后每天必跑 scripts/send_telegram.py 把小红书 5 图与可复制文案推到我的 Telegram（严禁执行任何 sau xiaohongshu 命令）；
+- 企鹅号暂停跳过；微信公众号只发 5 图贴图（--no-broadcast 不发长文）；今日头条发 5 图微头条并务必勾选 --first-publish（头条首发）；其余抖音图文、快手图文、百家号、大鱼号、B站专栏三波错峰发布并逐一 verify 核验，最后落盘防重回执。
+```
+
+### 一键配置每日 09:00 定时任务提示词（换新 AI 建定时任务）
+
+```text
+请先通读本仓库的 skills/ai-daily-roundup/SKILL.md、skills/ai-daily-roundup/references/platforms/ 和 skills/ai-daily-roundup/references/deck-example.json，然后严格按里面的最新规则（品牌「小汪玩Ai」、v2.3 技术先行去广告化、零 AI 腔、render_cover.py 浅底大字报与视觉复检、每天必用 send_telegram.py 推小红书 5 图与文案到 Telegram、7 平台 7 发含今日头条微头条勾选 --first-publish 与公众号仅发 5 图贴图 --no-broadcast、暂停小红书与企鹅号自动化、防重回执），帮我创建一个每天北京时间 09:00 准点运行的长期定时任务。
+```
+
+### 配置与样式文件地图（新 AI 自探索路径）
+
+| 管什么 | 仓库内文件位置 | 作用 |
+| --- | --- | --- |
+| **总控规则 & 平台开关** | [`skills/ai-daily-roundup/SKILL.md`](./skills/ai-daily-roundup/SKILL.md) | 写作原则、禁用词表、7 平台开关、三波编排与避坑速查 |
+| **各平台独立文风** | [`skills/ai-daily-roundup/references/platforms/`](./skills/ai-daily-roundup/references/platforms/) | 公众号、小红书、抖音、快手、资讯流 5 套独立写作模板 |
+| **5 卡套图 JSON 样板** | [`skills/ai-daily-roundup/references/deck-example.json`](./skills/ai-daily-roundup/references/deck-example.json) | 01 封面 + 02–04 单页精讲 + 05 末页速览完整字段范本 |
+| **封面与大字报渲染器** | [`skills/ai-daily-roundup/scripts/render_cover.py`](./skills/ai-daily-roundup/scripts/render_cover.py) | HTML/CSS 像素级锁定浅奶油底配色、高亮、字体与 5 档自适应排版 |
+| **素材抓取 & Telegram 推送** | [`fetch_daily.py`](./skills/ai-daily-roundup/scripts/fetch_daily.py) · [`send_telegram.py`](./skills/ai-daily-roundup/scripts/send_telegram.py) | 北京时间昨日抓取、3 天滚动清理、小红书素材每日自动推 Telegram |
 
 ---
 
@@ -181,9 +222,17 @@ wait
 ### 2. 长文 / 资讯流发布（Markdown / HTML / TXT）
 
 ```bash
-# 微信公众号（全自动填完所有字段并关闭群发，仅末步等待管理员微信扫码）
+# 微信公众号 5 图贴图（日更默认推荐，不群发，仅末步等待管理员扫码）
+sau wechat upload-note --account main \
+  --images ./cards/01_cover.png ./cards/02_top1.png ./cards/03_top2.png ./cards/04_top3.png ./cards/05_quick_roundup.png \
+  --title "混元一图建3D！Kimi小模型跑平旗舰" \
+  --notef ./drafts/short_note.txt \
+  --tags "AI工具,人工智能,打工人效率,开源AI,科技资讯,效率神器" \
+  --creation-source none --no-broadcast
+
+# 微信公众号长文（按需单发，全自动填完所有字段并关闭群发，仅末步等扫码）
 sau wechat upload-article --account main \
-  --title "昨日 AI 相关新内容" \
+  --title "混元一图建可编辑3D！Kimi小模型跑平旗舰，附实测避坑" \
   --content-file ./drafts/wechat.md \
   --digest "一句话核心看点" --author "小汪玩Ai" \
   --cover ./drafts/wechat_cover.png \
@@ -192,29 +241,36 @@ sau wechat upload-article --account main \
 
 # 百家号（纯无头，4:3 封面 + AI 声明）
 sau baijiahao upload-article --account main \
-  --title "昨日AI圈新动态" --content-file ./drafts/feed.md --theme plain \
-  --cover ./drafts/bjh_cover.png --ai-declaration --no-auto-video --no-auto-podcast
+  --title "腾讯混元一图建可编辑3D世界！Kimi小模型跑平旗舰，81MB语音手机离线跑" \
+  --content-file ./drafts/feed.md --theme simple \
+  --cover ./drafts/bjh_cover.png --ai-declaration
 
-# 今日头条（自动有头防 code=7050，标题 <=30 字）
-sau toutiao upload-article --account main \
-  --title "昨日AI圈新动态" --content-file ./drafts/feed.md --theme plain \
-  --cover ./drafts/feed_cover.png --declarations ai
+# 今日头条 5 图微头条（日更推荐，自动有头防 code=7050，勾选 --first-publish 声明头条首发）
+sau toutiao upload-note --account main \
+  --images ./cards/01_cover.png ./cards/02_top1.png ./cards/03_top2.png ./cards/04_top3.png ./cards/05_quick_roundup.png \
+  --title "混元一图建3D！Kimi小模型跑平旗舰" \
+  --notef ./drafts/short_note.txt \
+  --tags "AI工具,人工智能,打工人效率,科技资讯" \
+  --declarations ai --first-publish
 
-# 大鱼号（纯无头，正文不含 code/em 标签）
+# 大鱼号（纯无头，正文不含反引号 code / 单星号 em 标签）
 sau dayu upload-article --account main \
-  --title "昨日AI圈新动态" --content-file ./drafts/dayu.md --theme plain \
-  --source "AI生成" --cover-indices 1
+  --title "腾讯混元一图建可编辑3D世界！Kimi小模型跑平旗舰，81MB语音手机离线跑" \
+  --content-file ./drafts/dayu.md --theme plain \
+  --source "AI生成" --cover-indices 1 --headless
 
-# 企鹅号（纯无头，自动处理 omtoken 轮转与 AI 生成声明确认弹窗）
+# 企鹅号（纯无头，按需单发，自动处理 omtoken 轮转与 AI 生成声明确认弹窗）
 sau qiehao upload-article --account main \
-  --title "昨日AI圈新动态" --content-file ./drafts/feed.md --theme plain \
-  --cover ./drafts/feed_cover.png --category "科技" --tags "AI,大模型,开源,AI工具" \
-  --declaration ai
+  --title "腾讯混元一图建可编辑3D世界！Kimi小模型跑平旗舰，81MB语音手机离线跑" \
+  --content-file ./drafts/feed.md --theme plain \
+  --cover ./drafts/feed_cover.png --category "科技" --tags "AI工具,科技资讯,人工智能,效率神器" \
+  --declaration ai-assist --headless
 
-# Bilibili 新版图文/专栏（纯无头，16:9 封面自动确认裁剪弹窗）
+# Bilibili 新版图文/专栏（纯无头，标题 <=30 字，16:9 封面自动确认裁剪弹窗）
 sau bilibili upload-article --account main \
-  --title "昨日AI圈新动态" --content-file ./drafts/feed.md --theme plain \
-  --cover ./drafts/feed_cover.png --ai-declaration
+  --title "混元一图建可编辑3D！Kimi小模型跑平旗舰，附3个真坑" \
+  --content-file ./drafts/feed.md --theme plain \
+  --cover ./drafts/feed_cover.png --ai-declaration --headless
 ```
 
 ### 3. 3:4 轮播图文发布（抖音 / 快手 / 小红书）
@@ -222,22 +278,26 @@ sau bilibili upload-article --account main \
 ```bash
 # 抖音图文（纯无头，标题 <=20 字）
 sau douyin upload-note --account main \
-  --images ./cards/01.png ./cards/02.png ./cards/03.png \
-  --title "昨日AI圈新动态" --notef ./drafts/douyin_note.txt \
-  --tags "AI日报,开源大模型,AI工具" --declaration personal
+  --images ./cards/01_cover.png ./cards/02_top1.png ./cards/03_top2.png ./cards/04_top3.png ./cards/05_quick_roundup.png \
+  --title "混元一图建3D！Kimi小模型跑平旗舰" --notef ./drafts/short_note.txt \
+  --tags "AI工具,人工智能,效率神器,科技资讯,开源AI" --declaration 内容为个人观点或见解 --headless
 
-# 快手图文（纯无头，单描述框 <=500 字含 3 话题）
+# 快手图文（纯无头，单描述框 UTF-16 <=500 字含 3 话题）
 sau kuaishou upload-note --account main \
-  --images ./cards/01.png ./cards/02.png ./cards/03.png \
-  --notef ./drafts/kuaishou_note.txt --tags "AI日报,开源大模型,AI工具" --declaration ai
+  --images ./cards/01_cover.png ./cards/02_top1.png ./cards/03_top2.png ./cards/04_top3.png ./cards/05_quick_roundup.png \
+  --notef ./drafts/kuaishou_note.txt --tags "AI工具,效率神器,科技资讯" --declaration personal --headless
 
-# 小红书图文（推荐两步防风控：先 --draft 持久化落盘 IndexedDB，再弹窗手点发布）
+# 小红书素材每日推送至 Telegram（防风控推荐：手机存图粘贴手动发）
+.venv/bin/python skills/ai-daily-roundup/scripts/send_telegram.py \
+  --images ./cards/01_cover.png ./cards/02_top1.png ./cards/03_top2.png ./cards/04_top3.png ./cards/05_quick_roundup.png \
+  --title "混元一图建3D！Kimi小模型跑平旗舰" --notef ./drafts/short_note.txt \
+  --tags "AI工具,人工智能,打工人效率,开源AI,科技资讯,效率神器" --date 2026-12-23
+
+# 小红书图文半自动草稿箱（按需启用时使用：先 --draft 落盘本地 IndexedDB，再弹窗手点发布）
 sau xiaohongshu upload-note --account main \
-  --images ./cards/01.png ./cards/02.png ./cards/03.png \
-  --title "昨日AI圈新动态" --notef ./drafts/xhs_note.txt \
-  --tags "AI日报,开源大模型,AI工具" --original --draft
-
-# 打开小红书持久化桌面窗口并自动展开草稿箱，本人手点发布
+  --images ./cards/01_cover.png ./cards/02_top1.png ./cards/03_top2.png ./cards/04_top3.png ./cards/05_quick_roundup.png \
+  --title "混元一图建3D！Kimi小模型跑平旗舰" --notef ./drafts/short_note.txt \
+  --tags "AI工具,人工智能,打工人效率,开源AI,科技资讯,效率神器" --original --draft
 sau xiaohongshu open-draft --account main
 ```
 
