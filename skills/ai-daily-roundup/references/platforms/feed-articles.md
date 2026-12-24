@@ -39,13 +39,14 @@ sau baijiahao upload-article --account main \
   --theme simple --cover <DATE>_bjh_cover.png --ai-declaration
 sau baijiahao verify --account main --title "<标题前8-12字关键词>" --type news
 
-# 2. 今日头条（日更推荐改用 5 张大字报微头条 `upload-note`；默认有头防 code=7050；绝不勾 --first-publish）
+# 2. 今日头条（日更推荐改用 5 张大字报微头条 `upload-note`；默认有头防 code=7050；按当前偏好勾选 `--first-publish` 声明头条首发，正文需 ≥ 100 字）
 DISPLAY=:10.0 XAUTHORITY=/home/agentdesk/.Xauthority sau toutiao upload-note --account main \
   --images 01_cover.png 02_top1.png 03_top2.png 04_top3.png 05_quick_roundup.png \
   --title "<=20字痛点干货标题" \
   --notef note.txt \
   --tags AI工具,人工智能,打工人效率,科技资讯 \
-  --declarations ai
+  --declarations ai \
+  --first-publish
 sau toutiao verify --account main --type weitoutiao --title "<标题前8-12字关键词>"
 
 # （如个别场景需发今日头条长文，仍可用 sau toutiao upload-article --theme plain --cover <DATE>_feed_cover.png --declarations ai）

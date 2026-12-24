@@ -147,6 +147,17 @@ class ToutiaoNoteTests(unittest.TestCase):
         self.assertFalse(args.headless)
         self.assertFalse(args.first_publish)
 
+        fp_args = parser.parse_args([
+            "toutiao", "upload-note",
+            "--account", "main",
+            "--images", str(self.img),
+            "--title", "AI改图8遍不毁脸",
+            "--note", "正文",
+            "--declarations", "ai",
+            "--first-publish",
+        ])
+        self.assertTrue(fp_args.first_publish)
+
         vargs = parser.parse_args([
             "toutiao", "verify",
             "--account", "main",

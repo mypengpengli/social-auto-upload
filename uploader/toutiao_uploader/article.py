@@ -169,6 +169,9 @@ async def _set_byte_checkbox(page: Page, label_text: str, desired: bool) -> bool
             # 兜底：若被协议弹窗拦截或需强制点选
             await label.click(force=True)
             await page.wait_for_timeout(400)
+            cls_after = (await label.get_attribute("class")) or ""
+            checked_after = ("byte-checkbox-checked" in cls_after) or (await inp.is_checked() if await inp.count() else False)
+        return checked_after == desired
     return True
 
 
@@ -408,7 +411,13 @@ class ToutiaoArticle:
     async def _apply_options(self, page: Page) -> None:
         await _dismiss_editor_popups(page)
         await _select_byte_radio(page, "投放广告赚收益" if self.ads else "不投放广告")
-        await _set_byte_checkbox(page, "头条首发", self.first_publish)
+        if self.first_publish:
+            ok_fp = await _set_byte_checkbox(page, "头条首发", True)
+            if not ok_fp:
+                raise RuntimeError("勾选「头条首发」失败（请确认正文不少于 100 字且当前账号支持首发声明）")
+            toutiao_logger.info(_msg("🧾", "已勾选「头条首发」"))
+        else:
+            await _set_byte_checkbox(page, "头条首发", False)
         await _set_byte_checkbox(page, "发布得更多收益", self.weitoutiao)
 
         for key, label_text in TOUTIAO_DECLARATION_LABELS.items():

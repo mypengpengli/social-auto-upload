@@ -127,7 +127,7 @@ python3 <SKILL_DIR>/scripts/fetch_daily.py --out-dir <OUT_DIR>/data
 | 小红书图文 (`xiaohongshu`) | **≤ 20 字** | 5 张 `poster` 清爽卡；正文 280–480 字（正文 + 6 标签 ≤ 900）；默认 `--original --draft` + `open-draft` |
 | 抖音图文 (`douyin`) | **≤ 20 字** | 5 张 `poster` 清爽卡；正文 300–500 字（正文 + 5 标签 ≤ 1000） |
 | 快手图文 (`kuaishou`) | **无独立标题** | 5 张 `poster` 清爽卡；作品描述 + 3 标签 UTF-16 **≤ 500 字**（Emoji 算 2 字，建议文案 ≤ 380 字） |
-| 今日头条微头条 (`toutiao upload-note`) | 首行钩子句 | 复用 5 张 `poster` 卡片；正文 + `#话题#` ≤ 2000 字；有头防 `code=7050`；绝不勾 `--first-publish`；`verify --type weitoutiao` |
+| 今日头条微头条 (`toutiao upload-note`) | 首行钩子句 | 复用 5 张 `poster` 卡片；正文 + `#话题#` ≤ 2000 字（勾选首发需 ≥ 100 字）；有头防 `code=7050`；日更默认勾选 `--first-publish`；`verify --type weitoutiao` |
 | B站图文/专栏 (`bilibili`) | 建议 **≤ 30 字** | 16:9 `poster` 封面；正文无 `# H1`；凭证 `bilibili_<account>_web.json` |
 | 百家号 (`baijiahao`) | 2–64 字 | 4:3 `poster` 封面防裁字；正文无 `# H1`；默认无头（不传 `--headless`） |
 | 大鱼号 (`dayu`) | 5–64 字（加权 ≤ 50） | **严禁行内反引号 `` ` `` 与单星号斜体 `*em*`**；文末来源用引用块 `> 注：...`；不传 `--result` |
@@ -138,7 +138,7 @@ python3 <SKILL_DIR>/scripts/fetch_daily.py --out-dir <OUT_DIR>/data
 2. **Wave 1（纯无头 3 并发）**：`douyin` + `kuaishou` + `baijiahao`（仅当用户明确要求恢复小红书脚本时才加入 `xiaohongshu --original --draft`）。
 3. **Wave 2（滑动窗口补位，保持 ≤4 无头 Chrome）**：`bilibili` + `dayu`（等 Wave 1 结束 ≥2 个再起 `dayu`；按需恢复企鹅号时可补位 `qiehao`）。
 4. **Wave 3（有头严格串行，`DISPLAY=:10.0 XAUTHORITY=/home/agentdesk/.Xauthority`）**：
-   - 先跑 `toutiao upload-note`（5 张大字报微头条，`--declarations ai`，绝不勾 `--first-publish`）；
+   - 先跑 `toutiao upload-note`（5 张大字报微头条，`--declarations ai --first-publish` 勾选「头条首发」）；
    - 并发只读 `verify` 全 6 个自动平台（`douyin`/`baijiahao`/`toutiao --type weitoutiao` 不传 `--limit`）；
    - 执行 **微信公众号 5 图贴图**（`sau wechat upload-note --no-broadcast`，需管理员扫码一次）；**定时任务默认不发长文**（仅在用户明确要求发长文时才先跑 `sau wechat upload-article --no-broadcast` 再跑贴图）；
    - **定时任务默认不执行 `sau xiaohongshu open-draft`**（仅在明确启用小红书脚本流时调用）。
@@ -155,5 +155,5 @@ python3 <SKILL_DIR>/scripts/fetch_daily.py --out-dir <OUT_DIR>/data
 
 换任何新会话或支持 Skill 的智能体，拉取本仓库并完成环境配置后，直接发送以下指令即可按当前实战推荐的 **7 平台 7 发（定时日更建议策略）** 一键执行（如需临时补发公众号长文、企鹅号或启用小红书脚本，直接口头说明即可，全套能力均完整保留）：
 
-> 请严格按 `skills/ai-daily-roundup/SKILL.md`（v2.3 技术先行 · 价值紧跟 · 标题去广告化）与 `references/platforms/` 下模板，执行今日 AI 日报分发（账号 `main`，工作目录 `/data/agentdesk/ai-daily`）。按现阶段实战建议默认执行 **7 平台 7 发 + 小红书素材自动推 Telegram**：先检查北京时间昨日防重回执，拉取昨日 `jiazhuangai.com` 全部文章并并发体检 7 个活跃平台登录态（**暂时跳过小红书任何命令**以规避机房 IP + 自动化风控封号，并**暂时跳过企鹅号**因近期零阅读暂缓分发）；标题与封面主标题务必**先突出具体技术动作/新能力**（如「DeepSeek会点鼠标」「混元直出透明底」），**严禁开头砸「免费/两毛/0元/省XX%」以免被推荐流判成软广限流**，再在副标题与正文里按「实在帮算账的朋友口吻 + 实用类先技术再算价值账/硬核类聊看点不硬拗 + 极简 1 句开场 + Top 3 精讲 + 其余全部保留用大白话讲清干啥的/能做啥/门槛在哪（末页标题保持「一句话听个响」不要写「说人话」，渲染器按条数 5 档自适应缩放）+ 常见术语不多嘴科普、生僻指标顺手翻人话」写稿，并渲染 2.0 浅底大字报封面（`bjh` 4:3、`feed` 16:9）与 5 张 3:4 套图；机检与视觉抽查通过后，先执行 `scripts/send_telegram.py` 将小红书 5 张套图与标题正文标签推到 Telegram 供手机手动发，再按三波错峰发布并核验全 6 个自动平台（抖音图文、快手图文、百家号、大鱼号、B站专栏，以及今日头条 `sau toutiao upload-note` 5 图微头条并 `verify --type weitoutiao`）；微信公众号因目前贴图阅读量更佳，定时任务默认**只发 5 图贴图**（`sau wechat upload-note --no-broadcast`，避开连续「图一/图二」字样，登录失效直接拉扫码不要等），长文仅在明确要求时再发，最后写入防重回执。
+> 请严格按 `skills/ai-daily-roundup/SKILL.md`（v2.3 技术先行 · 价值紧跟 · 标题去广告化）与 `references/platforms/` 下模板，执行今日 AI 日报分发（账号 `main`，品牌 `小汪玩Ai`，工作目录 `/data/agentdesk/ai-daily`）。按现阶段实战建议默认执行 **7 平台 7 发 + 每日必推小红书素材至 Telegram**：先检查北京时间昨日防重回执，拉取昨日 `jiazhuangai.com` 全部文章并并发体检 7 个活跃平台登录态（**暂时跳过小红书任何命令**以规避机房 IP + 自动化风控封号，并**暂时跳过企鹅号**因近期零阅读暂缓分发）；标题与封面主标题务必**先突出具体技术动作/新能力**（如「DeepSeek会点鼠标」「混元直出透明底」），**严禁开头砸「免费/两毛/0元/省XX%」以免被推荐流判成软广限流**，再在副标题与正文里按「实在帮算账的朋友口吻 + 实用类先技术再算价值账/硬核类聊看点不硬拗 + 极简 1 句开场 + Top 3 精讲 + 其余全部保留用大白话讲清干啥的/能做啥/门槛在哪（末页标题保持「一句话听个响」不要写「说人话」，渲染器按条数 5 档自适应缩放）+ 常见术语不多嘴科普、生僻指标顺手翻人话」写稿，并渲染 2.0 浅底大字报封面（`bjh` 4:3、`feed` 16:9）与 5 张 3:4 套图；机检与视觉抽查通过后，**每天必须执行** `scripts/send_telegram.py` 将小红书 5 张套图与标题正文标签推到 Telegram 供手机手动发，再按三波错峰发布并核验全 6 个自动平台（抖音图文、快手图文、百家号、大鱼号、B站专栏，以及今日头条 `sau toutiao upload-note --declarations ai --first-publish` 勾选「头条首发」发 5 图微头条并 `verify --type weitoutiao`）；微信公众号因目前贴图阅读量更佳，定时任务默认**只发 5 图贴图**（`sau wechat upload-note --no-broadcast`，避开连续「图一/图二」字样，登录失效直接拉扫码不要等），长文仅在明确要求时再发，最后写入防重回执。
 

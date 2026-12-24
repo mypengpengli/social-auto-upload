@@ -234,7 +234,13 @@ class ToutiaoNote:
 
     async def _apply_options(self, page: Page) -> None:
         await _dismiss_editor_popups(page)
-        await _set_byte_checkbox(page, "头条首发", self.first_publish)
+        if self.first_publish:
+            ok_fp = await _set_byte_checkbox(page, "头条首发", True)
+            if not ok_fp:
+                raise RuntimeError("勾选「头条首发」失败（微头条声明首发要求正文不少于 100 字）")
+            toutiao_logger.info(_msg("🧾", "已勾选「头条首发」"))
+        else:
+            await _set_byte_checkbox(page, "头条首发", False)
         for key, label_text in TOUTIAO_DECLARATION_LABELS.items():
             desired = key in self.declarations
             if desired:
