@@ -3,10 +3,10 @@
 ![Python](https://img.shields.io/badge/Python-3.10--3.12-3776AB?logo=python&logoColor=white)
 ![License](https://img.shields.io/github/license/mypengpengli/social-auto-upload)
 ![Live Verified](https://img.shields.io/badge/Live%20Verified-9%20Platforms-16A34A)
-![Agent Skills](https://img.shields.io/badge/Agent%20Skills-22-0D9488)
+![Agent Skills](https://img.shields.io/badge/Agent%20Skills-23-0D9488)
 ![Core Tests](https://img.shields.io/badge/Core%20Tests-211%20Passed-2563EB)
 
-面向中文内容创作者与 AI Agent（Antigravity / Claude Code / Codex / OpenClaw）的**多平台内容自动化发布与核验工具**。提供统一的 `sau` 命令行接口、22 个可插拔 Agent Skills，以及开箱即用的 **9 平台日更生产与错峰并发分发引擎**。
+面向中文内容创作者与 AI Agent（Antigravity / Claude Code / Codex / OpenClaw）的**多平台内容自动化发布与核验工具**。提供统一的 `sau` 命令行接口、23 个可插拔 Agent Skills，以及开箱即用的 **9 平台日更生产与错峰并发分发引擎**。
 
 ---
 
@@ -16,6 +16,7 @@
 - **发与验闭环（Publish + Read-Only Verify）**：核心平台均内置只读后台核验命令 `sau <platform> verify`，直接抓取创作者后台官方接口并输出结构化 JSON（作品 ID、审核状态、公开链接）；任何超时或状态未知场景下先 `verify` 再决策，杜绝重复发文。
 - **深度适配 2026 平台真实 DOM 与风控机制**：全自动填写原创/AI 创作声明、原文链接、封面裁剪、标签与分类；针对高风控平台采用安全半自动设计（公众号自动走完发表设置并关闭群发，仅末步等管理员扫码；小红书使用持久化浏览器配置将草稿落盘本地 IndexedDB，通过 `open-draft` 一键弹窗由本人手点发布）。
 - **AI Agent 原生协作与高速并发编排**：内置 [`ai-daily-roundup`](./skills/ai-daily-roundup/SKILL.md) 端到端日更 Skill——1 次抓取源素材、反幻觉事实层、分平台独立改写提示词、Chrome/HTML 零成本高清封面与 3:4 高密度轮播套图渲染、三波错峰并发发布（全量 9 平台压至 **4–5 分钟**）及 3 天自动滚动磁盘清理。
+- **原创内容增长**：新增 [`ai-content-growth`](./skills/ai-content-growth/SKILL.md)，从热点和读者问题筛题、核查原始来源、补充真实实测或独立分析，生成长短文草稿并按数据复盘。独立于日更发布流程，无需额外脚本，不自动发帖。
 - **跨机零硬编码与严格隐私隔离**：账号会话（`cookies/`）与本机浏览器路径（`conf.py`）严格 `.gitignore` 不入库，克隆仓库即可无缝迁移至新机器或移交给其他 Agent。
 
 ---
@@ -184,7 +185,7 @@ ln -sf "$(pwd)/.venv/bin/sau" ~/.local/bin/sau
 # 可选：首次使用 Markdown 渲染主题时安装渲染依赖
 sau article setup
 
-# 将仓库内 22 个 Agent Skills 软链到你的 Agent 配置目录（以 Antigravity 为例）
+# 将仓库内 23 个 Agent Skills 软链到你的 Agent 配置目录（以 Antigravity 为例）
 mkdir -p ~/.gemini/config/skills
 for d in "$(pwd)"/skills/*/; do
   ln -sfn "$d" ~/.gemini/config/skills/"$(basename "$d")"
@@ -325,7 +326,7 @@ social-auto-upload/
 ├── sau_cli.py                 # 统一 CLI 主入口
 ├── sau_commands/              # 按平台拆分的命令参数注册与分发（20 个模块）
 ├── uploader/                  # 各平台浏览器自动化登录、发布与只读核验实现
-├── skills/                    # 22 个 Agent Skills（含总路由 + ai-daily-roundup + 20 平台 Skill）
+├── skills/                    # 23 个 Agent Skills（含总路由 + ai-daily-roundup + ai-content-growth + 20 平台 Skill）
 ├── utils/                     # 浏览器上下文、Markdown 主题渲染、通用工具
 ├── tests/                     # 单元测试套件（含 98 项核心回归单测）
 ├── docs/                      # 安装、CLI、排版与平台专题文档
