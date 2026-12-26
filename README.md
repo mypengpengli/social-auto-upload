@@ -3,10 +3,10 @@
 ![Python](https://img.shields.io/badge/Python-3.10--3.12-3776AB?logo=python&logoColor=white)
 ![License](https://img.shields.io/github/license/mypengpengli/social-auto-upload)
 ![Live Verified](https://img.shields.io/badge/Live%20Verified-9%20Platforms-16A34A)
-![Agent Skills](https://img.shields.io/badge/Agent%20Skills-23-0D9488)
+![Agent Skills](https://img.shields.io/badge/Agent%20Skills-24-0D9488)
 ![Core Tests](https://img.shields.io/badge/Core%20Tests-211%20Passed-2563EB)
 
-面向中文内容创作者与 AI Agent（Antigravity / Claude Code / Codex / OpenClaw）的**多平台内容自动化发布与核验工具**。提供统一的 `sau` 命令行接口、23 个可插拔 Agent Skills，以及开箱即用的 **9 平台日更生产与错峰并发分发引擎**。
+面向中文内容创作者与 AI Agent（Antigravity / Claude Code / Codex / OpenClaw）的**多平台内容自动化发布与核验工具**。提供统一的 `sau` 命令行接口、24 个可插拔 Agent Skills，以及开箱即用的 **9 平台日更生产与错峰并发分发引擎**。
 
 ---
 
@@ -15,7 +15,7 @@
 - **9 大中文主流平台真机全链路验证**：覆盖微信公众号、小红书、抖音、快手、百家号、今日头条、大鱼号、企鹅号、Bilibili 图文/专栏，全部经过真实账号「登录 → `check` → 发布/草稿 → 后台 `verify`」端到端闭环验证。
 - **发与验闭环（Publish + Read-Only Verify）**：核心平台均内置只读后台核验命令 `sau <platform> verify`，直接抓取创作者后台官方接口并输出结构化 JSON（作品 ID、审核状态、公开链接）；任何超时或状态未知场景下先 `verify` 再决策，杜绝重复发文。
 - **深度适配 2026 平台真实 DOM 与风控机制**：全自动填写原创/AI 创作声明、原文链接、封面裁剪、标签与分类；针对高风控平台采用安全半自动设计（公众号自动走完发表设置并关闭群发，仅末步等管理员扫码；小红书使用持久化浏览器配置将草稿落盘本地 IndexedDB，通过 `open-draft` 一键弹窗由本人手点发布）。
-- **AI Agent 原生协作与高速并发编排**：内置 [`ai-daily-roundup`](./skills/ai-daily-roundup/SKILL.md) 端到端日更 Skill——1 次抓取源素材、反幻觉事实层、分平台独立改写提示词、Chrome/HTML 零成本高清封面与 3:4 高密度轮播套图渲染、三波错峰并发发布（全量 9 平台压至 **4–5 分钟**）及 3 天自动滚动磁盘清理。
+- **AI Agent 原生协作与高速并发编排**：内置 [`ai-daily-roundup`](./skills/ai-daily-roundup/SKILL.md) 端到端日更 Skill 与 [`humanizer-zh`](./skills/humanizer-zh/SKILL.md) 中文去 AI 味审稿 Skill——1 次抓取源素材、反幻觉事实层、分平台独立改写提示词、成稿后 `humanizer-zh` 独立审稿修订、Chrome/HTML 零成本高清封面与 3:4 浅底大字报套图渲染、三波错峰并发发布（全量 9 平台压至 **4–5 分钟**）及 3 天自动滚动磁盘清理。
 - **原创内容增长**：新增 [`ai-content-growth`](./skills/ai-content-growth/SKILL.md)，从热点和读者问题筛题、核查原始来源、补充真实实测或独立分析，生成长短文草稿并按数据复盘。独立于日更发布流程，无需额外脚本，不自动发帖。
 - **跨机零硬编码与严格隐私隔离**：账号会话（`cookies/`）与本机浏览器路径（`conf.py`）严格 `.gitignore` 不入库，克隆仓库即可无缝迁移至新机器或移交给其他 Agent。
 
@@ -84,11 +84,12 @@
 
 ```mermaid
 flowchart LR
-    A["1. fetch_daily.py<br/>抓取昨日全量素材 + 3天自动清理"] --> B["2. 统一反幻觉事实层<br/>5套分平台独立提示词成稿"]
-    B --> C["3. render_cover.py + 字数机检<br/>2.35:1 / 4:3 / 16:9 / 3:4 轮播套图"]
-    C --> D["4. 并发 check (~15s)<br/>9 平台会话预检"]
-    D --> E["5. 三波错峰发布<br/>W1 无头4并发 -> W2 无头3并发 -> W3 有头串行"]
-    E --> F["6. 并发 verify (~15s)<br/>结构化回执 + 小红书 open-draft"]
+    A["1. fetch_daily.py<br/>抓取昨日全量素材 + 3天自动清理"] --> B["2. 统一反幻觉事实层<br/>分平台独立提示词起草"]
+    B --> B2["2.5 humanizer-zh 审稿修订<br/>去 AI 味 + 事实/归因保真复核"]
+    B2 --> C["3. render_cover.py + 字数机检<br/>2.35:1 / 4:3 / 16:9 / 3:4 大字报套图"]
+    C --> D["4. 并发 check (~15s)<br/>活跃平台会话预检"]
+    D --> E["5. 三波错峰发布<br/>W1 无头并发 -> W2 无头并发 -> W3 有头串行"]
+    E --> F["6. 并发 verify (~15s)<br/>结构化回执 + Telegram 小红书推送"]
 ```
 
 ### 三波错峰并发策略（将多平台全量耗时压至 ~4–5 分钟）
@@ -116,16 +117,18 @@ flowchart LR
 ### 一键自探索执行提示词（立刻跑一次）
 
 ```text
-请先自己完整阅读本仓库里的以下文件，摸清我当前的全部写作风格、出图样式与平台设置，再执行今天的 AI 日报分发（账号 main，品牌「小汪玩Ai」，工作目录 /data/agentdesk/ai-daily）：
-1. skills/ai-daily-roundup/SKILL.md（总控规则、v2.3 技术先行/去广告化、零 AI 腔红线、当前 7 平台开关与三波编排）
-2. skills/ai-daily-roundup/references/platforms/ 下全部平台写作模板
-3. skills/ai-daily-roundup/references/deck-example.json（5 张 3:4 浅底大字报字段样板）
-4. skills/ai-daily-roundup/scripts/render_cover.py 与 scripts/send_telegram.py
-5. 对应平台的 skills/*-upload/SKILL.md
+请先自己完整阅读本仓库里的以下文件，摸清我当前的全部写作风格、审稿规范、出图样式与平台设置，再执行今天的 AI 日报分发（账号 main，品牌「小汪玩Ai」，工作目录 /data/agentdesk/ai-daily）：
+1. skills/ai-daily-roundup/SKILL.md（总控规则、v2.4 技术先行/去广告化、humanizer-zh 审稿闭环、当前 7 平台开关与三波编排）
+2. skills/humanizer-zh/SKILL.md（中文去 AI 味与事实/归因保真审稿规范，写稿参考 + 成稿后独立审稿修订必用）
+3. skills/ai-daily-roundup/references/platforms/ 下全部平台写作模板
+4. skills/ai-daily-roundup/references/deck-example.json（5 张 3:4 浅底大字报字段样板）
+5. skills/ai-daily-roundup/scripts/render_cover.py 与 scripts/send_telegram.py
+6. 对应平台的 skills/*-upload/SKILL.md
 
 执行时务必严守以下当前设置：
 - 汇总北京时间昨天 jiazhuangai.com 全部文章，先查防重回执；
-- 品牌和作者统一用「小汪玩Ai」，严禁 AI 套话，标题先讲具体技术能力不砸价格促销词，末页全保留其余条目且标题不写「说人话」；
+- 品牌和作者统一用「小汪玩Ai」，参考 humanizer-zh 写作（严禁伪造「实测」、保留论文自报/官方声称归因、严禁 AI 套话与机械骨架复读），标题先讲具体技术能力不砸价格促销词，末页全保留其余条目且标题不写「说人话」；
+- 初稿完成后先用 humanizer-zh 独立审核全部文稿与卡片文案并按意见修改，再做事实/红线机检与出图；
 - 用 render_cover.py 渲染 4:3 / 16:9 封面与 5 张 3:4 浅底大字报，并逐张看图复检（无断高亮、无拆词、无孤行、无溢出）；
 - 视觉通过后每天必写入 <DATE>_telegram.json 并运行 sau telegram send-note --config <DATE>_telegram.json 把小红书 5 图与可复制文案推到我的 Telegram（严禁执行任何 sau xiaohongshu 命令）；
 - 企鹅号暂停跳过；微信公众号只发 5 图贴图（--no-broadcast 不发长文）；今日头条发 5 图微头条并务必勾选 --first-publish（头条首发）；其余抖音图文、快手图文、百家号、大鱼号、B站专栏三波错峰发布并逐一 verify 核验，最后落盘防重回执。
@@ -134,7 +137,7 @@ flowchart LR
 ### 一键配置每日 09:00 定时任务提示词（换新 AI 建定时任务）
 
 ```text
-请先通读本仓库的 skills/ai-daily-roundup/SKILL.md、skills/ai-daily-roundup/references/platforms/ 和 skills/ai-daily-roundup/references/deck-example.json，然后严格按里面的最新规则（品牌「小汪玩Ai」、v2.3 技术先行去广告化、零 AI 腔、render_cover.py 浅底大字报与视觉复检、每天必用 sau telegram send-note --config <DATE>_telegram.json 推小红书 5 图与文案到 Telegram、7 平台 7 发含今日头条微头条勾选 --first-publish 与公众号仅发 5 图贴图 --no-broadcast、暂停小红书与企鹅号自动化、防重回执），帮我创建一个每天北京时间 09:00 准点运行的长期定时任务。
+请先通读本仓库的 skills/ai-daily-roundup/SKILL.md、skills/humanizer-zh/SKILL.md、skills/ai-daily-roundup/references/platforms/ 和 skills/ai-daily-roundup/references/deck-example.json，然后严格按里面的最新规则（品牌「小汪玩Ai」、v2.4 技术先行去广告化、参考 humanizer-zh 写作并在产图前用 humanizer-zh 独立审稿修改、render_cover.py 浅底大字报与视觉复检、每天必用 sau telegram send-note --config <DATE>_telegram.json 推小红书 5 图与文案到 Telegram、7 平台 7 发含今日头条微头条勾选 --first-publish 与公众号仅发 5 图贴图 --no-broadcast、暂停小红书与企鹅号自动化、防重回执），帮我创建一个每天北京时间 09:00 准点运行的长期定时任务。
 ```
 
 ### 配置与样式文件地图（新 AI 自探索路径）
@@ -142,6 +145,7 @@ flowchart LR
 | 管什么 | 仓库内文件位置 | 作用 |
 | --- | --- | --- |
 | **总控规则 & 平台开关** | [`skills/ai-daily-roundup/SKILL.md`](./skills/ai-daily-roundup/SKILL.md) | 写作原则、禁用词表、7 平台开关、三波编排与避坑速查 |
+| **中文去 AI 味审稿** | [`skills/humanizer-zh/SKILL.md`](./skills/humanizer-zh/SKILL.md) | 4 级保真约束 + A–F 31 条检查点，用于写稿参考与发前独立审稿修订 |
 | **各平台独立文风** | [`skills/ai-daily-roundup/references/platforms/`](./skills/ai-daily-roundup/references/platforms/) | 公众号、小红书、抖音、快手、资讯流 5 套独立写作模板 |
 | **5 卡套图 JSON 样板** | [`skills/ai-daily-roundup/references/deck-example.json`](./skills/ai-daily-roundup/references/deck-example.json) | 01 封面 + 02–04 单页精讲 + 05 末页速览完整字段范本 |
 | **封面与大字报渲染器** | [`skills/ai-daily-roundup/scripts/render_cover.py`](./skills/ai-daily-roundup/scripts/render_cover.py) | HTML/CSS 像素级锁定浅奶油底配色、高亮、字体与 5 档自适应排版 |
@@ -185,7 +189,7 @@ ln -sf "$(pwd)/.venv/bin/sau" ~/.local/bin/sau
 # 可选：首次使用 Markdown 渲染主题时安装渲染依赖
 sau article setup
 
-# 将仓库内 23 个 Agent Skills 软链到你的 Agent 配置目录（以 Antigravity 为例）
+# 将仓库内 24 个 Agent Skills 软链到你的 Agent 配置目录（以 Antigravity 为例）
 mkdir -p ~/.gemini/config/skills
 for d in "$(pwd)"/skills/*/; do
   ln -sfn "$d" ~/.gemini/config/skills/"$(basename "$d")"
@@ -233,7 +237,7 @@ sau wechat upload-note --account main \
 
 # 微信公众号长文（按需单发，全自动填完所有字段并关闭群发，仅末步等扫码）
 sau wechat upload-article --account main \
-  --title "混元一图建可编辑3D！Kimi小模型跑平旗舰，附实测避坑" \
+  --title "混元一图建可编辑3D！Kimi小模型跑平旗舰，附上手避坑" \
   --content-file ./drafts/wechat.md \
   --digest "一句话核心看点" --author "小汪玩Ai" \
   --cover ./drafts/wechat_cover.png \
@@ -288,11 +292,8 @@ sau kuaishou upload-note --account main \
   --images ./cards/01_cover.png ./cards/02_top1.png ./cards/03_top2.png ./cards/04_top3.png ./cards/05_quick_roundup.png \
   --notef ./drafts/kuaishou_note.txt --tags "AI工具,效率神器,科技资讯" --declaration personal --headless
 
-# 小红书素材每日推送至 Telegram（防风控推荐：手机存图粘贴手动发）
-.venv/bin/python skills/ai-daily-roundup/scripts/send_telegram.py \
-  --images ./cards/01_cover.png ./cards/02_top1.png ./cards/03_top2.png ./cards/04_top3.png ./cards/05_quick_roundup.png \
-  --title "混元一图建3D！Kimi小模型跑平旗舰" --notef ./drafts/short_note.txt \
-  --tags "AI工具,人工智能,打工人效率,开源AI,科技资讯,效率神器" --date 2026-12-23
+# 小红书素材每日推送至 Telegram（防风控推荐：单命令无引号免重复审批，手机存图粘贴手动发）
+sau telegram send-note --config ./drafts/2026-12-23_telegram.json
 
 # 小红书图文半自动草稿箱（按需启用时使用：先 --draft 落盘本地 IndexedDB，再弹窗手点发布）
 sau xiaohongshu upload-note --account main \
@@ -326,7 +327,7 @@ social-auto-upload/
 ├── sau_cli.py                 # 统一 CLI 主入口
 ├── sau_commands/              # 按平台拆分的命令参数注册与分发（20 个模块）
 ├── uploader/                  # 各平台浏览器自动化登录、发布与只读核验实现
-├── skills/                    # 23 个 Agent Skills（含总路由 + ai-daily-roundup + ai-content-growth + 20 平台 Skill）
+├── skills/                    # 24 个 Agent Skills（含总路由 + ai-daily-roundup + humanizer-zh + ai-content-growth + 20 平台 Skill）
 ├── utils/                     # 浏览器上下文、Markdown 主题渲染、通用工具
 ├── tests/                     # 单元测试套件（含 98 项核心回归单测）
 ├── docs/                      # 安装、CLI、排版与平台专题文档
@@ -363,5 +364,5 @@ social-auto-upload/
 
 ## 致谢与开源协议
 
-- 本仓库主体遵循 [MIT License](./LICENSE) 开源；`skills/` 目录下的 Agent Skills 按各自 `SKILL.md` frontmatter 声明遵循 `MIT-0`。
-- 本项目基于开源仓库 [dreammis/social-auto-upload](https://github.com/dreammis/social-auto-upload) 演进开发，Bilibili 视频上传能力接入了开源项目 [biliup/biliup](https://github.com/biliup/biliup)，特此致谢原作者及社区贡献者。
+- 本仓库主体遵循 [MIT License](./LICENSE) 开源；`skills/` 目录下的自研 Agent Skills 按各自 `SKILL.md` frontmatter 声明遵循 `MIT-0`，内置的 [`skills/humanizer-zh`](./skills/humanizer-zh/) 源自 [op7418/Humanizer-zh](https://github.com/op7418/Humanizer-zh) 并保留其原始 [MIT License](./skills/humanizer-zh/LICENSE)。
+- 本项目基于开源仓库 [dreammis/social-auto-upload](https://github.com/dreammis/social-auto-upload) 演进开发，Bilibili 视频上传能力接入了开源项目 [biliup/biliup](https://github.com/biliup/biliup)，中文去 AI 味审稿能力集成了 [op7418/Humanizer-zh](https://github.com/op7418/Humanizer-zh)，特此致谢原作者及社区贡献者。

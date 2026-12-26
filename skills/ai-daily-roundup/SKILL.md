@@ -4,11 +4,11 @@ description: 从 jiazhuangai.com 拉取昨日（北京时间）全部 AI 中文�
 license: MIT-0
 slug: social-auto-upload-ai-daily-roundup
 displayName: AI 日报多平台写作与分发（2.0 提流版）
-version: 2.3.0
-summary: 一份素材源 + 反幻觉事实层 + v2.3「技术能力先行 · 价值账紧跟 · 标题去广告化」多平台模板与大字报渲染器。
+version: 2.4.0
+summary: 一份素材源 + 反幻觉事实层 + v2.4「技术能力先行 · 价值账紧跟 · 标题去广告化 · humanizer-zh 审稿修订闭环」多平台模板与大字报渲染器。
 ---
 
-# AI 日报多平台写作与分发（`ai-daily-roundup` v2.3）
+# AI 日报多平台写作与分发（`ai-daily-roundup` v2.4）
 
 本 Skill 用于把 `https://jiazhuangai.com/` 每日更新的中文 AI 深度文章，提炼改写为**高点击、高完读、实在帮算账的朋友口吻**的多平台内容，并生成浅底高对比大字报封面与清爽 3:4 轮播卡片，随后交由 `sau` CLI 完成多平台发布与核验。
 
@@ -23,6 +23,7 @@ summary: 一份素材源 + 反幻觉事实层 + v2.3「技术能力先行 · 价
   - **硬核新鲜事 / 前沿突破类**（好玩、反常识、行业风向，哪怕普通人暂时用不上）：**不要强行硬扯省钱/提效**，直接聊清「反常识看点在哪、为什么有意思、意味着什么」，再实话补一句离普通人落地还差哪一步。
 - **结构做减法：Top 3 精讲 + 其余一句话听个响**：站在「实在帮算账、替你排雷的朋友（小汪玩Ai）」视角，按当天素材自然挑出最值得花 3 分钟看的 **3 条重点**（常见为 2 条高实用价值 + 1 条高含金量或有意思的新鲜技术，不僵化硬凑），其余条目全部折叠为文末或尾卡「顺带一提：一句话听个响」，兼顾全貌覆盖与高完读率。
 - **开场极简 + 术语翻译克制不臃肿**：严禁每天复读冗长模板开场白，开场**最多 1 句 15–30 字极简导语**直切正题；禁止机械重复固定口头禅或 11 遍「核心进展/避坑提醒」。**术语处理拿捏好度**：大众已熟悉的词（如 `API`、`开源`、`Token`、`显存`、`ComfyUI`、`Agent`）**直接用、别多嘴解释**，防臃肿惹人嫌烦；仅对生僻跑分/小众缩写尽量直译成体感或用半句顺口带过；标题和第一句少堆陌生英文型号（大牌如 DeepSeek/谷歌/腾讯混元可保留，小众型号放正文自然交代）。结尾用低门槛扣数字互动。
+- **内置 `humanizer-zh` 写作参考与「写稿 → 审核 → 修改」闭环**：所有初稿起草前先参考 [`../humanizer-zh/SKILL.md`](../humanizer-zh/SKILL.md) 的 4 级约束优先级与 A–F 31 条检查点；成稿后、产图前必须经过一轮独立的 `humanizer-zh` 审稿与针对性修订——**严禁把二手报道写成「替你实测」「实测真香」**（论文自报/官方宣称在首次提及处直接写清归因），打破每节固定 `**避坑提醒**：`、末页清一色 `；但……`、高频破折号 `——`、修辞假对比（「不在 X 而在 Y」）与堆叠夸张词（「横扫/狂吐/猛砍/狠货」），同时不强改已通顺的句子、不破坏事实与受保护格式。
 - **高点击大字报视觉**：`render_cover.py` 默认启用 `poster`（浅奶油底 + 粗红橙边条 + `==关键词==` 荧光高亮 + 5 张清爽大字报卡片），告别千篇一律的深蓝 PPT 模板。
 
 ## 目录结构（完全自包含、可跨机器迁移）
@@ -36,6 +37,7 @@ summary: 一份素材源 + 反幻觉事实层 + v2.3「技术能力先行 · 价
   - 5 张清爽 3:4 轮播套图（`--cards-json`，`"theme": "poster"`）：图 1 `poster_cover`（大字痛点封面 + Top 3 剧透）+ 图 2–4 `spotlight`（1 页只讲 1 个 Top 狠货）+ 图 5 `quick_roundup`（其余全部条目**不删减**，统一按「**到底是干啥的 + 能做啥 + 值不值得碰/门槛在哪**」三步大白话写清，去黑话跑分，标题保持干净的「顺带一提：另外 N 条一句话听个响」，**不要**在标题里自夸写「说人话」；渲染器内置 **5 档自适应排版**：≤4 条大卡片 75–90 字、5 条中卡片 65–85 字、6–8 条标准 55–75 字、9–10 条紧凑 55–72 字、≥11 条高密 50–68 字，条数少字体大、条数多字体微缩，不裁切不留巨洞 + 扣数字互动卡）。
 - `sau telegram send-note --config <OUT_DIR>/drafts/<DATE>_telegram.json`（推荐，直接走独立 `sau` 子命令 + 无引号单路径参数，审批端「始终允许」一次后可按前缀永久自动放行；兼容独立便携脚本 `<SKILL_DIR>/scripts/send_telegram.py`）：将每日产出的 5 张 3:4 浅底大字报相册（`sendMediaGroup`）与可直接复制的「小红书标题 + 正文 + 6 话题标签」（`sendMessage`）推送到本机已配置的 Telegram 私聊（自动读取环境变量或 `~/.hermes/.env`，严禁输出 Token），方便手机端 10 秒存图粘贴手动发小红书。
 - `<SKILL_DIR>/references/deck-example.json`：5 张 3:4 浅底大字报套图标准 JSON 样板（换新 Agent 时直接照此字段结构生成当日 `deck.json`，零试错对齐渲染样式）。
+- `<SKILL_DIR>/../humanizer-zh/SKILL.md`：中文去 AI 味与事实保真审稿 Skill（源自 `op7418/Humanizer-zh` MIT），用于成稿后的独立审稿与修订闸门。
 - `<SKILL_DIR>/references/platforms/`：各平台独立写作提示词模板：
   - [微信公众号长文 + 贴图（小绿书）](references/platforms/wechat.md)（`sau wechat upload-article` + `sau wechat upload-note`，均默认 `--no-broadcast` 不群发）
   - [小红书 5 张大字报清爽图文](references/platforms/xiaohongshu.md)（`sau xiaohongshu upload-note --draft` + `open-draft`）
@@ -56,19 +58,32 @@ python3 <SKILL_DIR>/scripts/fetch_daily.py --out-dir <OUT_DIR>/data
 - **若 `count == 0`**：直接汇报昨日无新文章并停止，**严禁编造或重发旧文**。
 - **若 `count > 0`**：完整通读 `<OUT_DIR>/data/<DATE>_source.md`（超长必须分段补读完），先建立事实层，再筛出 Top 3 + 其余一句话要点。
 
-### 第 2 步：反幻觉红线与 2.3 选题写作法
+### 第 2 步：反幻觉红线与 2.4 选题写作法（参考 `humanizer-zh`）
 
-必须先读取 `<SKILL_DIR>/references/platforms/` 下对应模板，并严格遵守：
+必须先读取 `<SKILL_DIR>/../humanizer-zh/SKILL.md` 与 `<SKILL_DIR>/references/platforms/` 下对应模板，并严格遵守：
 
-1. **事实唯一来源（零幻觉）**：所有模型名、参数、显存、价格、速度、跑分、协议（Apache 2.0 / 非商用 / 无 License 等）与局限，100% 出自 `<DATE>_source.md` 原文，绝不为了吸睛夸大或编造。
+1. **事实唯一来源与确定度保真（零幻觉、不伪造实测）**：所有模型名、参数、显存、价格、速度、跑分、协议（Apache 2.0 / 非商用 / 无 License 等）与局限，100% 出自 `<DATE>_source.md` 原文。遵守 `humanizer-zh` 第一优先级：绝不把二手追踪包装成「替你实测排雷」「我跑了一遍」；论文自报/官方宣称的数据在首次提及处直接保留归因（如「论文自报」「官方称」），不把「可能/计划/预览」写成确定已完成。
 2. **Top 3 挑选与「先技术、再价值」写法（不硬拗、像科技干货不像广告）**：从当日全部文章中挑出最值得花 3 分钟看的 3 篇深讲（常见为 2 条高实用价值 + 1 条高含金量或很有意思的技术新鲜事，随当天素材自然调整）。实用类先讲清具体新本事/解决啥麻烦，紧接着把成本与效率账算透；纯技术/风向类直接讲反常识看点与现实落差；其余文章全部浓缩进「一句话听个响」，做到**全貌不漏、重点极透、篇幅克制**。
-3. **标题去广告化、零 AI 腔禁用词与术语克制铁律**：
+3. **标题去广告化、零 AI 腔禁用词、去模板节奏与术语克制铁律**：
    - **作者与品牌统一锁定为 `小汪玩Ai`**（切勿简写为「小汪」）；
-   - **零 AI 腔 / 禁废话红线**：严禁出现「先说一句大实话」「说句大实话」「全文不……」「说句掏心窝的」「讲真」「实话实说」「听我一句劝」「导读」「不是……而是……」「震撼」「震惊」「全网疯传」「惊掉下巴」「稳如老狗」「昨日AI相关新内容」「昨日AI圈XX大新动态」「昨日AI新内容」等套话与营销腔；
+   - **零 AI 腔 / 禁废话红线**：严禁出现「先说一句大实话」「说句大实话」「全文不……」「说句掏心窝的」「讲真」「实话实说」「听我一句劝」「导读」「不是……而是……」「不在……而在……」「震撼」「震惊」「全网疯传」「惊掉下巴」「稳如老狗」「昨日AI相关新内容」「昨日AI圈XX大新动态」「昨日AI新内容」等套话与营销腔；
+   - **打破机械模板节奏**：Top 3 各节不要千篇一律套用「以前要么……→ 某日发布 → `**避坑提醒**：`」固定骨架，自然变化切入角度与收尾句式；末页「一句话听个响」避免 8 条里大半都机械以「；但……」结尾；控制破折号 `——`（千字长文一般 ≤ 1–2 处）和夸张动词（「横扫/暴涨/猛砍/狂吐/狠货」）；
    - **标题开头和封面主标题必须先说技术/新能力**（如「DeepSeek会点鼠标」「混元生图直出透明底」），**严禁把「免费」「两毛」「0元」「只要X元」「省XX%」放标题最前面**，避免平台推荐流判成软广限流；
    - 标题尽量说人话、少堆陌生英文型号（大牌名可留，小众型号放正文交代）；
    - 常见术语（`API`、`开源`、`Token`、`显存`、`ComfyUI`、`Agent` 等）**直接用、别多嘴科普**以免臃肿惹烦，仅对生僻跑分/小众缩写顺手翻成体感或半句带过。
 4. **AI 自主填全所有可判字段**：标题、摘要、标签、封面、原创声明、创作来源、原文链接（`https://jiazhuangai.com/`）一律由 AI 自主填完；微信公众号继续默认 `--no-broadcast`（不群发，仅末步等管理员扫码）。
+
+### 第 2.5 步：用 `humanizer-zh` 独立审核并修订全部初稿（产图前必过闸门）
+
+初稿（`*_feed.md`、`*_dayu.md`、`*_short_note.txt`、`*_kuaishou_note.txt`、`deck.json` 文案及按需 `*_wechat.md`）完成后，**不要直接产图发布**，必须先走一轮「审稿 → 修改」：
+
+1. **独立审稿**：
+   - 若当前运行环境支持子代理（如 Antigravity 的 `research` 子代理 / Claude Code 子代理），**优先派发一个只读独立审稿子代理**，让它同时读取 `<SKILL_DIR>/../humanizer-zh/SKILL.md`、`<OUT_DIR>/data/<DATE>_source.md` 与当日全部初稿，按 `humanizer-zh` 的 4 级优先级与 A–F 31 条检查点挑出具体问题（原句、命中原因、建议改法；不打分、不空谈）；
+   - 若当前环境不支持子代理，则主动切换为独立文字编辑视角，严格对照 `<SKILL_DIR>/../humanizer-zh/SKILL.md` 与 `<DATE>_source.md` 逐稿核查。
+2. **主写作 Agent 逐条修订**：
+   - 根据审稿清单修改真正存在的问题：重点修掉**虚假「实测」声明、数值/倍数与单位失真（如把「超过三倍」写成「翻三倍」）、丢失计价前提或限定范围、把有冲突的外媒爆料或作者自报写成已确认官方事实、动机臆测词（如「悄悄」）、文末信源注过度归因**，以及重复标签骨架、同质 `；但……` 句式、多余破折号与夸张词；**已经清楚自然的句子保持原样，不为了显得改过而强改**。
+3. **交付前保真与格式复核**：
+   - 确认修订未引入原文没有的新事实、未把推测/自报改成确定结论、未破坏 `==高亮==`、大鱼号禁 `` ` ``/`*em*` 白名单、Markdown 标题层级或各平台字数红线；最终仅交付干净定稿，审稿记录不混入发布正文。
 
 ### 第 3 步：渲染 2.0 高点击大字报封面与 5 张 3:4 套图
 
@@ -166,15 +181,17 @@ python3 <SKILL_DIR>/scripts/fetch_daily.py --out-dir <OUT_DIR>/data
 ### 1. 单次立刻执行（一键自探索提示词）
 
 ```text
-请先自己完整阅读仓库 /data/agentdesk/social-auto-upload 里的以下文件，摸清我当前的全部写作风格、图片样式与平台设置，然后再执行今天的 AI 日报分发（账号 main，品牌「小汪玩Ai」，工作目录 /data/agentdesk/ai-daily）：
-1. skills/ai-daily-roundup/SKILL.md（总控规则、v2.3 技术先行/去广告化、零 AI 腔红线、当前 7 平台开关与三波编排）
-2. skills/ai-daily-roundup/references/platforms/ 下全部平台模板
-3. skills/ai-daily-roundup/references/deck-example.json（5 张 3:4 浅底大字报套图字段样板）与 scripts/render_cover.py / scripts/send_telegram.py
-4. 对应各平台的 skills/*-upload/SKILL.md
+请先自己完整阅读仓库 /data/agentdesk/social-auto-upload 里的以下文件，摸清我当前的全部写作风格、审稿规范、图片样式与平台设置，然后再执行今天的 AI 日报分发（账号 main，品牌「小汪玩Ai」，工作目录 /data/agentdesk/ai-daily）：
+1. skills/ai-daily-roundup/SKILL.md（总控规则、v2.4 技术先行/去广告化、humanizer-zh 审稿闭环、当前 7 平台开关与三波编排）
+2. skills/humanizer-zh/SKILL.md（中文去 AI 味与事实/归因保真审稿规范，写稿参考 + 成稿后独立审稿修订必用）
+3. skills/ai-daily-roundup/references/platforms/ 下全部平台模板
+4. skills/ai-daily-roundup/references/deck-example.json（5 张 3:4 浅底大字报套图字段样板）与 scripts/render_cover.py / scripts/send_telegram.py
+5. 对应各平台的 skills/*-upload/SKILL.md
 
 关键设置务必对齐：
 - 汇总北京时间昨天 jiazhuangai.com 全部文章，先做防重回执检查；
-- 品牌与作者统一用「小汪玩Ai」，禁用 AI 套话，标题先讲具体技术能力不砸价格促销词，末页全保留其余条目且标题不写「说人话」；
+- 品牌与作者统一用「小汪玩Ai」，写作时参考 humanizer-zh（严禁伪造「实测」、保留论文自报/官方声称归因、禁用 AI 套话与机械骨架复读），标题先讲具体技术能力不砸价格促销词，末页全保留其余条目且标题不写「说人话」；
+- 初稿完成后，必须先用 humanizer-zh 独立审核全部文稿与卡片文案并按意见修改，再做事实/红线机检与出图；
 - 用 render_cover.py 渲染 4:3 / 16:9 封面与 5 张 3:4 浅底大字报，并逐张看图复检（无断高亮、无拆词、无孤行、无溢出）；
 - 视觉通过后每天必写入 <DATE>_telegram.json 并运行 sau telegram send-note --config <DATE>_telegram.json 把小红书 5 图与可复制文案推到我的 Telegram（严禁调用任何 sau xiaohongshu 命令）；
 - 企鹅号暂停跳过；微信公众号只发 5 图贴图（--no-broadcast 不发长文）；今日头条发 5 图微头条并务必勾选 --first-publish（头条首发）；其余抖音图文、快手图文、百家号、大鱼号、B站专栏三波错峰发布并逐一 verify 核验，最后落盘防重回执。
@@ -183,6 +200,6 @@ python3 <SKILL_DIR>/scripts/fetch_daily.py --out-dir <OUT_DIR>/data
 ### 2. 配置每日 09:00 定时任务（换新 AI 直接复制）
 
 ```text
-请先通读 /data/agentdesk/social-auto-upload/skills/ai-daily-roundup/SKILL.md、references/platforms/ 与 references/deck-example.json，然后按其中的全部最新规范（品牌「小汪玩Ai」、v2.3 技术先行去广告化、零 AI 腔、render_cover.py 浅底大字报 + 视觉复检、每天必用 sau telegram send-note --config <DATE>_telegram.json 推小红书 5 图与文案到 Telegram、7 平台 7 发含今日头条微头条勾选 --first-publish 与公众号仅发 5 图贴图 --no-broadcast、暂停小红书与企鹅号自动化、防重回执），帮我建一个每天北京时间 09:00 准点运行的长期定时任务。
+请先通读 /data/agentdesk/social-auto-upload/skills/ai-daily-roundup/SKILL.md、skills/humanizer-zh/SKILL.md、references/platforms/ 与 references/deck-example.json，然后按其中的全部最新规范（品牌「小汪玩Ai」、v2.4 技术先行去广告化、参考 humanizer-zh 写作并在产图前用 humanizer-zh 独立审稿修改、render_cover.py 浅底大字报 + 视觉复检、每天必用 sau telegram send-note --config <DATE>_telegram.json 推小红书 5 图与文案到 Telegram、7 平台 7 发含今日头条微头条勾选 --first-publish 与公众号仅发 5 图贴图 --no-broadcast、暂停小红书与企鹅号自动化、防重回执），帮我建一个每天北京时间 09:00 准点运行的长期定时任务。
 ```
 

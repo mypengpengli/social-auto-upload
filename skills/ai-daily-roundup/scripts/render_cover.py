@@ -334,7 +334,7 @@ async def render(output_path: Path, preset_name: str, brand: str, date_str: str,
             f'<div class="tag{" accent" if idx == 0 else ""}">{html.escape(tag)}</div>'
             for idx, tag in enumerate(tags[:max_tags])
         )
-        kicker_text = kicker or f"{brand} · 实测避坑"
+        kicker_text = kicker or f"{brand} · 替你排雷"
         brand_right = f"{date_str} · 精选 Top 3 / 筛完 {count} 篇" if count else f"{brand} · {date_str}"
         title_size = {"wechat": 52, "feed": 74, "bjh": 76, "xhs": 78}[preset_name]
         sub_size = {"wechat": 22, "feed": 31, "bjh": 31, "xhs": 32}[preset_name]
@@ -936,7 +936,7 @@ def build_poster_deck_card_html(deck: dict[str, Any], card: dict[str, Any], inde
     date_str = html.escape(str(deck.get("date", "")))
     total_articles = int(deck.get("count", 0))
     page_label = f"{index:02d} / {total:02d}"
-    kicker = html.escape(str(card.get("kicker") or deck.get("kicker") or f"{brand} · 替你实测排雷"))
+    kicker = html.escape(str(card.get("kicker") or deck.get("kicker") or f"{brand} · 替你排雷"))
     card_type = card.get("type", "spotlight")
 
     if card_type == "poster_cover":
@@ -969,7 +969,7 @@ def build_poster_deck_card_html(deck: dict[str, Any], card: dict[str, Any], inde
         </div>
         <div class="pc-top3-wrap">
           <div class="pc-top3-head">
-            <span>今天只盯这 <span class="accent">3 个狠货</span> 就够了</span>
+            <span>今天只盯这 <span class="accent">3 个重点</span> 就够了</span>
             <span class="accent">左滑逐个拆解 →</span>
           </div>
           {top_html}

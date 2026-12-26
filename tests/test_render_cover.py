@@ -82,6 +82,12 @@ class QuickRoundupAdaptiveDensityTests(unittest.TestCase):
             html_out = render_cover.build_deck_card_html(deck, card, idx, len(cards))
             self.assertIn("小汪玩Ai", html_out)
             self.assertNotIn("==", html_out)
+            self.assertNotIn("替你实测排雷", html_out)
+
+    def test_default_poster_kicker_does_not_claim_unverified_hands_on_testing(self) -> None:
+        html_out = self._build_html(5)
+        self.assertIn("小汪玩Ai · 替你排雷", html_out)
+        self.assertNotIn("实测", html_out)
 
 
 if __name__ == "__main__":
