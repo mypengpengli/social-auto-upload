@@ -96,7 +96,7 @@ flowchart LR
 > **现阶段定时日更实战经验建议（非能力受限）**：本仓库完整支持全部 9 平台（含公众号长文 + 贴图双发、企鹅号图文、小红书本地草稿箱半自动发布）；但基于近期实战反馈，**当前定时任务默认按 7 平台 7 发 + 每日必推小红书素材至 Telegram 执行**（品牌统一 `小汪玩Ai`）：
 > - **微信公众号**：近期实测推荐流中 **5 图大字报贴图（小绿书，`upload-note`）阅读量明显优于纯长文**，定时任务默认只发贴图（`--no-broadcast`），长文在有需要时随时单独发；
 > - **今日头条**：日更默认发 **5 图微头条（`upload-note`）并勾选 `--first-publish`（头条首发，要求正文 ≥ 100 字）**，搭配 `--declarations ai`；
-> - **小红书**：近期机房 IP + 自动化浏览器易触发小红书创作者后台「脚本自动浏览/发布」封号风控，定时任务跳过所有 `sau xiaohongshu` 命令，改为产图与视觉复检通过后**每天必用**内置 `scripts/send_telegram.py` 将 5 张大字报套图与可复制标题正文标签推送至 Telegram，方便手机 App 直接存图粘贴发布；
+> - **小红书**：近期机房 IP + 自动化浏览器易触发小红书创作者后台「脚本自动浏览/发布」封号风控，定时任务跳过所有 `sau xiaohongshu` 命令，改为产图与视觉复检通过后**每天必用** `sau telegram send-note --config <DATE>_telegram.json`（免 `python` 包装与引号，审批端一次「始终允许」后可按前缀自动放行；亦兼容便携脚本 `scripts/send_telegram.py`）将 5 张大字报套图与可复制标题正文标签推送至 Telegram，方便手机 App 直接存图粘贴发布；
 > - **企鹅号**：近期实测自然推荐流量极低（连续零阅读）且需单独维护登录态，定时任务跳过 `sau qiehao`，完整发布与核验能力保留供有需要时随时调用。
 
 1. **并发 `check`（~15s）**：只读会话检查并发执行（定时默认检查 7 个活跃平台，暂跳过小红书与企鹅号）。
@@ -127,14 +127,14 @@ flowchart LR
 - 汇总北京时间昨天 jiazhuangai.com 全部文章，先查防重回执；
 - 品牌和作者统一用「小汪玩Ai」，严禁 AI 套话，标题先讲具体技术能力不砸价格促销词，末页全保留其余条目且标题不写「说人话」；
 - 用 render_cover.py 渲染 4:3 / 16:9 封面与 5 张 3:4 浅底大字报，并逐张看图复检（无断高亮、无拆词、无孤行、无溢出）；
-- 视觉通过后每天必跑 scripts/send_telegram.py 把小红书 5 图与可复制文案推到我的 Telegram（严禁执行任何 sau xiaohongshu 命令）；
+- 视觉通过后每天必写入 <DATE>_telegram.json 并运行 sau telegram send-note --config <DATE>_telegram.json 把小红书 5 图与可复制文案推到我的 Telegram（严禁执行任何 sau xiaohongshu 命令）；
 - 企鹅号暂停跳过；微信公众号只发 5 图贴图（--no-broadcast 不发长文）；今日头条发 5 图微头条并务必勾选 --first-publish（头条首发）；其余抖音图文、快手图文、百家号、大鱼号、B站专栏三波错峰发布并逐一 verify 核验，最后落盘防重回执。
 ```
 
 ### 一键配置每日 09:00 定时任务提示词（换新 AI 建定时任务）
 
 ```text
-请先通读本仓库的 skills/ai-daily-roundup/SKILL.md、skills/ai-daily-roundup/references/platforms/ 和 skills/ai-daily-roundup/references/deck-example.json，然后严格按里面的最新规则（品牌「小汪玩Ai」、v2.3 技术先行去广告化、零 AI 腔、render_cover.py 浅底大字报与视觉复检、每天必用 send_telegram.py 推小红书 5 图与文案到 Telegram、7 平台 7 发含今日头条微头条勾选 --first-publish 与公众号仅发 5 图贴图 --no-broadcast、暂停小红书与企鹅号自动化、防重回执），帮我创建一个每天北京时间 09:00 准点运行的长期定时任务。
+请先通读本仓库的 skills/ai-daily-roundup/SKILL.md、skills/ai-daily-roundup/references/platforms/ 和 skills/ai-daily-roundup/references/deck-example.json，然后严格按里面的最新规则（品牌「小汪玩Ai」、v2.3 技术先行去广告化、零 AI 腔、render_cover.py 浅底大字报与视觉复检、每天必用 sau telegram send-note --config <DATE>_telegram.json 推小红书 5 图与文案到 Telegram、7 平台 7 发含今日头条微头条勾选 --first-publish 与公众号仅发 5 图贴图 --no-broadcast、暂停小红书与企鹅号自动化、防重回执），帮我创建一个每天北京时间 09:00 准点运行的长期定时任务。
 ```
 
 ### 配置与样式文件地图（新 AI 自探索路径）

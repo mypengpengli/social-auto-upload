@@ -2,7 +2,7 @@
 
 适配命令：`sau xiaohongshu upload-note`（详见 `xiaohongshu-upload/SKILL.md`）。
 
-> **现阶段定时日更风控建议（暂停自动脚本 + 自动推 Telegram 手动发，非能力受限）**：本仓库完整保留 `sau xiaohongshu upload-note --draft` 与 `open-draft` 的草稿箱落盘与唤起能力。但根据近期实战反馈，小红书创作者后台对**机房 IP + 自动化浏览器**风控极严，已出现提示「检测到使用脚本自动浏览查看或发布内容」导致封号的情况。因此**暂时建议每日定时任务完全跳过任何 `sau xiaohongshu` 命令（含 `check`/`upload-note`/`verify`/`open-draft`）**，在产图与视觉复核完成后自动调用 `scripts/send_telegram.py` 将 5 张 3:4 浅底大字报相册 + 可直接复制的标题、正文与话题标签推送至 Telegram，直接在手机 App 存图粘贴发布。
+> **现阶段定时日更风控建议（暂停自动脚本 + 自动推 Telegram 手动发，非能力受限）**：本仓库完整保留 `sau xiaohongshu upload-note --draft` 与 `open-draft` 的草稿箱落盘与唤起能力。但根据近期实战反馈，小红书创作者后台对**机房 IP + 自动化浏览器**风控极严，已出现提示「检测到使用脚本自动浏览查看或发布内容」导致封号的情况。因此**暂时建议每日定时任务完全跳过任何 `sau xiaohongshu` 命令（含 `check`/`upload-note`/`verify`/`open-draft`）**，在产图与视觉复核完成后写入 `<DATE>_telegram.json` 并调用 `sau telegram send-note --config <DATE>_telegram.json`（兼容独立脚本 `scripts/send_telegram.py`）将 5 张 3:4 浅底大字报相册 + 可直接复制的标题、正文与话题标签推送至 Telegram，直接在手机 App 存图粘贴发布。
 
 ## 平台读者与调性
 - **读者画像**：重首图点击、强划屏爽感，最反感密密麻麻的小字说明书与机构 PPT；最爱看「**大字直给收获或反常识看点 + 帮我筛完只留 3 个重点 + 实话劝退别踩坑**」的真人笔记。
